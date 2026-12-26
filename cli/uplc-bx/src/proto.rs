@@ -41,6 +41,33 @@ pub fn frame(kind: u8, payload: &[u8]) -> Result<Vec<u8>> {
     Ok(data)
 }
 
+// pq_xip_engine takes the builtin ID as the first Int64 EXEC argument.
+// Check it and the entire sequence range before starting the engine.
+pub fn stream_chunks<'a>(
+    args: &[u8],
+    bytes: &'a [u8],
+) -> Result<impl Iterator<Item = Vec<u8>> + 'a> {
+    let &[0, 1..=16, 1, id, 0, 0, 0, 0, 0, 0, 0, ..] = args else {
+        return Err("--stream requires a first argument of int:BUILTIN_ID (0..255)".into());
+    };
+    const CHUNK: usize = MAX_PAYLOAD - 4;
+    const FIRST: u8 = 1;
+    const FINAL: u8 = 2;
+    let count = bytes.len().div_ceil(CHUNK).max(1);
+    if count > usize::from(u16::MAX) + 1 {
+        return Err("stream exceeds 65536 chunks".into());
+    }
+    Ok((0..count).map(move |seq| {
+        let start = seq * CHUNK;
+        let mut payload = (seq as u16).to_le_bytes().to_vec();
+        let first = if seq == 0 { FIRST } else { 0 };
+        let last = if seq + 1 == count { FINAL } else { 0 };
+        payload.extend([first | last, id]);
+        payload.extend(&bytes[start..bytes.len().min(start + CHUNK)]);
+        payload
+    }))
+}
+
 fn word(data: &[u8], i: usize) -> u16 {
     u16::from_le_bytes([data[i], data[i + 1]])
 }
@@ -303,6 +330,34 @@ mod tests {
         );
         assert!(response(&mut &ok[..], LOAD, &chunk).is_err());
         assert!(frame(STREAM, &[0, 0, 4, 224]).is_err());
+    }
+
+    #[test]
+    fn stream_frames() {
+        let exec = args(&["int:228,bs:aa".into()]).unwrap();
+        for size in [0, 1, 508, 509, 1016, 1017, 508 * 256 + 1] {
+            let data: Vec<_> = (0..size).map(|i| i as u8).collect();
+            let chunks: Vec<_> = stream_chunks(&exec, &data).unwrap().collect();
+            assert_eq!(chunks.len(), (size.max(1) + 507) / 508);
+            for (seq, payload) in chunks.iter().enumerate() {
+                let wire = frame(STREAM, payload).unwrap();
+                assert_eq!(&wire[..3], b"UP\x06");
+                assert_eq!(word(&wire, 3) as usize, payload.len());
+                assert_eq!(word(&wire, 5) as usize, seq);
+                assert_eq!(
+                    wire[7],
+                    u8::from(seq == 0) | (u8::from(seq + 1 == chunks.len()) << 1)
+                );
+                assert_eq!(wire[8], 228);
+                assert_eq!(
+                    &wire[9..wire.len() - 2],
+                    &data[seq * 508..size.min((seq + 1) * 508)]
+                );
+            }
+        }
+        for invalid in ["int:256", "int:-1", "bool:true"] {
+            assert!(stream_chunks(&args(&[invalid.into()]).unwrap(), &[]).is_err());
+        }
     }
 
     #[test]

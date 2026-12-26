@@ -4,10 +4,7 @@ use std::fmt::Write;
 
 pub fn emit(c: Circuit, o: &Options) -> Result<Output> {
     let mut files = BTreeSet::new();
-    let xip = c
-        .used
-        .iter()
-        .any(|t| matches!(t,19|21|52..=71|86|224..=228));
+    let xip = c.used.iter().copied().any(mailbox_builtin);
     let mut s = shell::header(&o.name, xip);
     s.push_str(
         r#"
@@ -90,7 +87,7 @@ fn inputs(s: &mut String, c: &Circuit) {
 reg [9:0] received;
 reg malformed;
 reg [6:0] field;
-reg [7:0] left;
+reg [8:0] left;
 always @(posedge clk) begin
     if (reset || exec_start) begin
         received <= 0;
@@ -130,14 +127,18 @@ always @(posedge clk) begin
         match ty{
         Ty::ByteString(n)=>{
             writeln!(s,r#"        {}: begin
-            if (arg_wr_data > {n}) malformed <= 1;
-            left <= arg_wr_data;
-            len{i} <= {{8'd0,arg_wr_data}};
+            left <= {{1'b0,arg_wr_data}};
             field <= {};
         end
         {}: begin
-            if (arg_wr_data != 0) malformed <= 1;
-            field <= left == 0 ? {next} : {};
+            if ({{arg_wr_data,left[7:0]}} > 16'd{n}) begin
+                malformed <= 1;
+                len{i} <= 0;
+            end else begin
+                left[8] <= arg_wr_data[0];
+                len{i} <= {{arg_wr_data,left[7:0]}};
+            end
+            field <= arg_wr_data == 0 && left == 0 ? {next} : {};
         end"#,k+1,k+2,k+2,k+3).unwrap()
         }
         Ty::Bool=>writeln!(s,"        {}: begin\n            if (arg_wr_data > 1) malformed <= 1;\n            v{i} <= arg_wr_data[0];\n            field <= {next};\n        end",k+1).unwrap(),
@@ -146,6 +147,8 @@ always @(posedge clk) begin
         if matches!(ty, Ty::Int64 | Ty::ByteString(_)) {
             let shift = if *ty == Ty::Int64 {
                 format!("{{arg_wr_data, v{i}[63:8]}}")
+            } else if ty.bits() == 8 {
+                "arg_wr_data".into()
             } else {
                 format!("{{v{i}[{}:0], arg_wr_data}}", ty.bits() - 9)
             };
@@ -199,6 +202,15 @@ always @(posedge clk)
     .unwrap()
 }
 
+fn padded(c: &Circuit, src: Id, width: usize) -> String {
+    let padding = width - c.ty(src).bits();
+    if padding == 0 {
+        format!("v{src}")
+    } else {
+        format!("{{{padding}'d0,v{src}}}")
+    }
+}
+
 fn signals(s: &mut String, c: &Circuit) -> bool {
     let mut registered = false;
     for (i, node) in c.nodes.iter().enumerate() {
@@ -235,7 +247,7 @@ fn signals(s: &mut String, c: &Circuit) -> bool {
                 if bytes {
                     size = Some(format!("v{k} ? len{a} : len{b}"))
                 }
-                format!("v{k} ? v{a} : v{b}")
+                format!("v{k} ? {} : {}", padded(c, *a, bits), padded(c, *b, bits))
             }
             Node::Op(tag, args) => {
                 if c.effects
@@ -300,15 +312,11 @@ end"#,
                         }
                         15 => {
                             let width = c.ty(a).bits().max(c.ty(b).bits());
-                            let pad = |i| {
-                                let n = width - c.ty(i).bits();
-                                if n == 0 {
-                                    format!("v{i}")
-                                } else {
-                                    format!("{{{n}'d0,v{i}}}")
-                                }
-                            };
-                            format!("len{a} == len{b} && {} == {}", pad(a), pad(b))
+                            format!(
+                                "len{a} == len{b} && {} == {}",
+                                padded(c, a, width),
+                                padded(c, b, width)
+                            )
                         }
                         _ => unreachable!(),
                     }
@@ -324,7 +332,12 @@ end"#,
 }
 
 fn update(s: &mut String, c: &Circuit, reg: Id, src: Id) {
-    writeln!(s, "            v{reg} <= v{src};").unwrap();
+    writeln!(
+        s,
+        "            v{reg} <= {};",
+        padded(c, src, c.ty(reg).bits())
+    )
+    .unwrap();
     if matches!(c.ty(reg), Ty::ByteString(_)) {
         writeln!(s, "            len{reg} <= len{src};").unwrap()
     }

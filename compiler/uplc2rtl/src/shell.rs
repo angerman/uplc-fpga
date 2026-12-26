@@ -113,7 +113,6 @@ pub fn caps(c: &Circuit, xip: bool) -> u32 {
         bits |= match t {
             18 => 16,
             20 | 72 => 32,
-            224..=228 => 1024,
             _ => 0,
         }
     }

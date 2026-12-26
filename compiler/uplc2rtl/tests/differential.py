@@ -120,6 +120,51 @@ for op in ("lessThanInteger", "lessThanEqualsInteger"):
 extra("(case (constr 3) (con integer 1))")
 test("case_miss", "-", 1)
 
+half = "(lam x [f (lam v [[x x] v])])"
+z = f"(lam f [{half} {half}])"
+zeros = "00" * 33
+loop = f"""(lam x [{z} (lam self (lam r [(force (builtin ifThenElse))
+    [(builtin equalsByteString) r (con bytestring #{zeros})]
+    [(builtin equalsInteger) [(builtin lengthOfByteString) x] (con integer 33)]
+    (con bool False)])) x])"""
+extra(loop)
+program = ref_cek.parse_uplc(f"(program 1.1.0 {loop})")
+for name, data, expected in [("loop_truncation", "01" + "00"*32, False), ("loop_equal", zeros, True)]:
+    arg = ref_cek.ConstBS(bytes.fromhex(data))
+    value, _ = ref_cek.eval_cek(ref_cek.apply_args_to_program(program, [arg]))
+    assert value == ref_cek.VConst(ref_cek.ConstBool(expected))
+    test(name, envelope([{"type": "bs", "value": data}]), 0, 2, int(expected))
+# The wider use can also come from reading r after the equality check.
+extra(loop.replace("lengthOfByteString) x", "lengthOfByteString) r"))
+test("loop_register_read", "0001042100" + zeros, 0, 2, 1)
+extra(f"""[{z} [(lam unused (lam self (lam k k)))
+    [(builtin divideInteger) (con integer 1) (con integer 0)]] (error)]""")
+test("z_strict", "-", 3)
+
+# A backedge widens r, then a second iteration copies r into s.
+extra(f"""[{z} (lam self (lam r (lam s (lam k (force [(force (builtin ifThenElse))
+    [(builtin equalsInteger) k (con integer 0)]
+    (delay [(force (builtin ifThenElse)) [(builtin equalsInteger) k (con integer 0)]
+        s (con bytestring #ff)])
+    (delay [self (con bytestring #01{zeros}) r
+        [(builtin subtractInteger) k (con integer 1)]])] )))))
+    (con bytestring #ff) (con bytestring #) (con integer 2)]""")
+test("loop_backedge", "-", 0, 4, result="01" + zeros)
+
+def payload(size):
+    return "0002020104" + struct.pack("<H", size).hex() + bytes((i + 1) % 256 for i in range(size)).hex()
+
+
+for n in (0, 1, 32, 33, 64, 65, 255, 256):
+    extra(f"""(lam b (lam x [(force (builtin ifThenElse)) b x
+        (con bytestring #{"ab"*n})]))""")
+    pattern = bytes(range(1, 256)) + b"\x00"
+    test(f"bytes_{n}", payload(n), 0, 4, result=pattern[:n].hex() or "-")
+    test(f"oversize_{n}", payload(n + 1), 7)
+    test(f"empty_{n}", payload(0), 0, 4)
+test("bad_high_byte", "00020201040002", 7)
+test("truncated_256", payload(256)[:-2], 7)
+
 # All cores share control and data inputs. Only observe the selected one.
 outputs = {"exec_busy": 1, "exec_done": 1, "res_status": 8, "res_val_type": 8,
            "res_val_i64": 64, "res_val_len": 16, "res_steps": 32,

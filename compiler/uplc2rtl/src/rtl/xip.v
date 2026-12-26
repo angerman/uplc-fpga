@@ -17,7 +17,8 @@ crypto_xip_coproc #(.FLASH_BASE_ADDR(24'h050000)) coprocessor (
     .req_valid(xip_phase == 2), .req_builtin_id(xip_id), .req_arg_len(xip_count),
     .busy(xip_busy), .resp_done(xip_response_done), .resp_status(xip_response),
     .resp_bool(xip_response_bool), .resp_out_len(xip_response_len),
-    .spi_ss(SPI_SS), .spi_sck(SPI_SCK), .spi_mosi(SPI_IO0), .spi_miso(SPI_IO1)
+    .spi_ss(SPI_SS), .spi_sck(SPI_SCK), .spi_mosi(SPI_IO0), .spi_miso(SPI_IO1),
+    .stream_valid(1'b0), .stream_byte(8'd0), .stream_last(1'b0), .stream_ready()
 );
 always @(posedge clk) begin
     if (reset || xip_done) xip_phase <= 0;
@@ -38,8 +39,7 @@ always @(posedge clk) begin
         xip_addr <= 0;
         xip_status <= xip_response;
         if (xip_response != 0 || xip_expected == 0) xip_phase <= 6;
-        else if (xip_response_len == 0 || xip_response_len > xip_expected ||
-                 (xip_expected != 256 && xip_response_len != xip_expected)) begin
+        else if (xip_response_len != xip_expected) begin
             xip_status <= 1;
             xip_phase <= 6;
         end else xip_phase <= 4;

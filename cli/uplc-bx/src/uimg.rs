@@ -1,6 +1,6 @@
 //! Postorder UPLC-IMG v1 serialization. No host evaluation or lowering.
 use crate::Result;
-use uplc2rtl::ast::{Constant, Data, Integer, Term};
+use uplc2rtl::ast::{Constant, Data, Integer, Term, Type};
 
 #[derive(Default)]
 struct Image {
@@ -34,6 +34,19 @@ pub fn encode(source: &[u8]) -> Result<Vec<u8>> {
     out.extend(img.aux.into_iter().flat_map(u16::to_le_bytes));
     out.extend(img.bytes);
     Ok(out)
+}
+
+fn element_tag(ty: &Type) -> u32 {
+    match ty {
+        Type::Integer => 0,
+        Type::Bytes => 1,
+        Type::String => 2,
+        Type::Unit => 3,
+        Type::Bool => 4,
+        Type::List(_) => 5,
+        Type::Pair(..) => 6,
+        Type::Data => 7,
+    }
 }
 
 impl Image {
@@ -121,8 +134,13 @@ impl Image {
         Ok((b.len() as u32) << 12 | off as u32)
     }
 
-    fn list<T>(&mut self, items: &[T], head: fn(&mut Self, &T) -> Result<u32>) -> Result<u32> {
-        let mut tail = self.emit(0x4500_0000)?;
+    fn list<T>(
+        &mut self,
+        tag: u32,
+        items: &[T],
+        head: fn(&mut Self, &T) -> Result<u32>,
+    ) -> Result<u32> {
+        let mut tail = self.emit(0x4500_0000 | tag)?;
         for item in items.iter().rev() {
             let node = head(self, item)?;
             tail = self.emit(0x4600_0000 | tail << 12 | node)?;
@@ -149,11 +167,11 @@ impl Image {
                 0x4b00_0000 | self.blob(&bytes)?
             }
             Constant::Bytes(b) => 0x4100_0000 | self.blob(b)?,
-            Constant::String(s) => 0x4100_0000 | self.blob(s.as_bytes())?,
+            Constant::String(s) => 0x4d00_0000 | self.blob(s.as_bytes())?,
             Constant::Unit => 0x4200_0000,
             Constant::Bool(b) => 0x4300_0000 | u32::from(*b),
             Constant::Pair(a, b) => 0x4400_0000 | self.constant(a)? | self.constant(b)? << 12,
-            Constant::List(_, items) => return self.list(items, Self::constant),
+            Constant::List(ty, items) => return self.list(element_tag(ty), items, Self::constant),
             Constant::Data(d) => return self.data(d),
         };
         self.emit(word)
@@ -167,12 +185,12 @@ impl Image {
                 if *tag > 255 {
                     return Err("Data constructor tag exceeds 255".into());
                 }
-                0x4900_0000 | (*tag as u32) << 16 | self.list(fields, Self::data)?
+                0x4900_0000 | (*tag as u32) << 16 | self.list(7, fields, Self::data)?
             }
-            Data::List(items) => 0x4a00_0000 | self.list(items, Self::data)?,
+            Data::List(items) => 0x4a00_0000 | self.list(7, items, Self::data)?,
             Data::Map(entries) => {
                 0x4c00_0000
-                    | self.list(entries, |img, (k, v)| {
+                    | self.list(6, entries, |img, (k, v)| {
                         let key = img.data(k)?;
                         let val = img.data(v)?;
                         img.emit(0x4400_0000 | key | val << 12)
@@ -187,6 +205,30 @@ impl Image {
 mod tests {
     use super::*;
     use std::process::Command;
+
+    #[test]
+    fn string_and_empty_list_tags() {
+        let mut img = Image::default();
+        img.constant(&Constant::String("é".into())).unwrap();
+        assert_eq!(img.nodes, [0x4d00_2000]);
+        assert_eq!(img.bytes, "é".as_bytes());
+        for (tag, ty) in [
+            Type::Integer,
+            Type::Bytes,
+            Type::String,
+            Type::Unit,
+            Type::Bool,
+            Type::List(Box::new(Type::Integer)),
+            Type::Pair(Box::new(Type::Unit), Box::new(Type::Bool)),
+            Type::Data,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = img.constant(&Constant::List(ty, vec![])).unwrap();
+            assert_eq!(img.nodes[id as usize], 0x4500_0000 | tag as u32);
+        }
+    }
 
     #[test]
     fn image_limits() {

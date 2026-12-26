@@ -283,3 +283,58 @@ assert p.returncode == 1 and b'timed out' in err, err
         .unwrap();
     assert!(status.success());
 }
+
+#[test]
+fn interleaved_stream() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("stream");
+    let peer = dir.join("mock.py");
+    let data = dir.join("record");
+    fs::write(
+        &peer,
+        r#"#!/usr/bin/env python3
+import binascii, os, select, struct
+
+def frame(cmd, body):
+    msg = struct.pack('<BH', cmd, len(body)) + body
+    return b'UP' + msg + struct.pack('<H', binascii.crc_hqx(msg, 65535))
+
+def expect(cmd, body):
+    wire = frame(cmd, body)
+    received = b''
+    while len(received) < len(wire):
+        part = os.read(0, len(wire) - len(received))
+        assert part
+        received += part
+    assert received == wire
+
+expect(2, b'')
+os.write(1, frame(0x82, bytes(16) + bytes([1,16]) + bytes(6) + struct.pack('<I',1026) + bytes(4)))
+expect(5, struct.pack('<BBBqBHB', 0,2,1,224,4,1,0xab))
+for seq, flags, chunk in [(0,1,b'x'*508), (1,2,b'y')]:
+    expect(6, struct.pack('<HBB', seq, flags, 224) + chunk)
+    assert not select.select([0], [], [], 0.05)[0]
+    os.write(1, frame(0x80, struct.pack('<HH', seq, len(chunk))))
+os.write(1, frame(0x85, struct.pack('<BBHqQQ', 0,2,0,1,32,0)))
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&peer, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(&data, format!("{}y", "x".repeat(508))).unwrap();
+    let reply = cli(
+        &[
+            "run",
+            "fixed",
+            "--args",
+            "int:224,bs:ab",
+            "--stream",
+            data.to_str().unwrap(),
+            "--sim",
+            peer.to_str().unwrap(),
+            "--json",
+        ],
+        0,
+    );
+    assert!(reply.contains(r#""status":"OK","val_type":"BOOL","value":true,"cycles":32"#));
+    fs::remove_dir_all(dir).unwrap();
+}

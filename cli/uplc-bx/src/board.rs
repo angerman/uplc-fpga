@@ -71,10 +71,13 @@ fn synth(dir: &Path, design: &uplc2rtl::Output, mhz: u8) -> Result<()> {
     let netlist = format!("{name}.json");
     let asc = format!("{name}.asc");
     let bin = format!("{name}-rtl-bx.bin");
+    let hook = root.join("hw/xip/constant_lut.py");
+    let use_carry = hook.try_exists()?;
+    let mapping = if use_carry { "" } else { "-nocarry " };
     let mut yosys = tool("yosys", 420);
     yosys.args([
         "-p",
-        &format!("synth_ice40 -nocarry -top {name}_bx_top -json {netlist}; check -assert"),
+        &format!("synth_ice40 {mapping}-top {name}_bx_top -json {netlist}; check -assert"),
     ]);
     let mut sources = Vec::new();
     for entry in fs::read_dir(&bx)? {
@@ -115,6 +118,9 @@ fn synth(dir: &Path, design: &uplc2rtl::Output, mhz: u8) -> Result<()> {
             "--asc",
             &asc,
         ]);
+    if use_carry {
+        pnr.arg("--pre-place").arg(hook);
+    }
     if mhz == 48 {
         // clocks.py assigns 16 MHz to "clk", which is also the net name
         // retained by Yosys when the engine shares the 48 MHz USB PLL.
@@ -122,24 +128,7 @@ fn synth(dir: &Path, design: &uplc2rtl::Output, mhz: u8) -> Result<()> {
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("clock48.py"));
     }
     let report = logged(&mut pnr, dir, &format!("{name}.pnr.log"))?;
-    // nextpnr reports both placement and routing. Retain the final estimate.
-    let mut clocks = BTreeMap::new();
-    for line in report.lines() {
-        if let Some((clock, speed)) = line
-            .strip_prefix("Info: Max frequency for clock ")
-            .and_then(|l| l.split_once(": "))
-        {
-            clocks.insert(clock.trim(), speed);
-        }
-    }
-    for (clock, speed) in clocks {
-        println!("Fmax {clock}  {speed}");
-    }
-    logged(
-        tool("icepack", 90).args([&asc, &bin]),
-        dir,
-        &format!("{name}.pack.log"),
-    )?;
+    check_timing(&report)?;
     let timing = logged(
         tool("icetime", 180).args(["-d", "lp8k", &asc]),
         dir,
@@ -155,11 +144,57 @@ fn synth(dir: &Path, design: &uplc2rtl::Output, mhz: u8) -> Result<()> {
         .and_then(|(_, s)| s.split_whitespace().next())
         .ok_or("invalid IceTime estimate")?
         .parse()?;
-    if fmax < f64::from(mhz) {
-        eprintln!("warning: IceTime estimate below the {mhz} MHz core target");
+    if !fmax.is_finite() || fmax < f64::from(mhz) {
+        return Err(format!("IceTime estimate below the {mhz} MHz core target").into());
+    }
+    let tmp = format!("{bin}.tmp");
+    let packed = logged(
+        tool("icepack", 90).args(["-s", &asc, &tmp]),
+        dir,
+        &format!("{name}.pack.log"),
+    )
+    .and_then(|_| Ok(fs::rename(dir.join(&tmp), dir.join(&bin))?));
+    if let Err(err) = packed {
+        let _ = fs::remove_file(dir.join(tmp));
+        return Err(err);
     }
     println!("Wrote {}", dir.join(bin).display());
     Ok(())
+}
+
+// nextpnr prints both placement and routing estimates. Keep the final
+// verdict for each domain, including FAIL lines logged as warnings/errors.
+fn check_timing(report: &str) -> Result<()> {
+    let mut clocks = BTreeMap::new();
+    for line in report.lines() {
+        if let Some((_, entry)) = line.split_once("Max frequency for clock ") {
+            let (clock, speed) = entry
+                .rsplit_once(": ")
+                .ok_or("invalid nextpnr clock report")?;
+            clocks.insert(clock.trim(), speed);
+        }
+    }
+    if clocks.is_empty() {
+        return Err("missing nextpnr clock report".into());
+    }
+    for (clock, speed) in clocks {
+        println!("Fmax {clock}  {speed}");
+        if !speed.contains("(PASS at ") {
+            return Err(format!("nextpnr timing failed for {clock} at {speed}").into());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn routed_clock_verdicts() {
+    let core = "Info: Max frequency for clock 'clk': 24.00 MHz (PASS at 16.00 MHz)";
+    let usb = "Info: Max frequency for clock 'usb': 50.00 MHz (PASS at 48.00 MHz)";
+    let fail = "Warning: Max frequency for clock 'usb': 47.00 MHz (FAIL at 48.00 MHz)";
+    assert!(check_timing(&format!("{fail}\n{core}\n{usb}")).is_ok());
+    assert!(check_timing(&format!("{usb}\n{fail}\n{core}")).is_err());
+    assert!(check_timing("Info: routing finished").is_err());
+    assert!(check_timing("Info: Max frequency for clock 'clk': 55.00 MHz").is_err());
 }
 
 fn validate(path: &Path) -> Result<()> {

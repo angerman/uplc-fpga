@@ -43,6 +43,13 @@ the build tag with `info` before running. Use up to 16 arguments in a
 512-byte block. Accepted forms are `int:-1`, `bs:00ff`, `bool:true`,
 `bool:false` and `unit`, separated by commas, spaces or repeated `--args`.
 
+For a [PQ engine](../../hw/xip/README.md) with a shell that accepts
+`CMD_STREAM` while busy, use `run fixed --args int:224,bs:abcd --stream record.bin`.
+The first Int64 supplies the builtin ID (0–255) and the ByteString carries
+the mailbox data. The client sends EXEC, waits for an acknowledgement of
+each 508-byte or smaller chunk, then reads RESULT. An empty file sends one
+empty FIRST|FINAL chunk. The 60-second execution deadline includes streaming.
+
 Exit code 0 indicates success, 1 a host or wire failure and 2 an engine
 error or validator rejection. Engine errors retain timing and counters.
 In JSON, BigInts are decimal strings, byte strings have a `0x` prefix, unit is
@@ -66,8 +73,10 @@ RTL listed by the compiler. At 48 MHz the core shares the USB PLL, so
 `clock48.py` updates the packed clock constraint. Designs that use
 `--enable-xip` and instantiate the coprocessor require separate firmware.
 
-Review the final nextpnr clock frequencies and IceTime report before using a
-bitstream. A nextpnr failure stops the build. A lower IceTime estimate produces
-a warning. Flash checks the LP8K size range, sync header and programmer
+Synthesis uses carries with the shared `hw/xip/constant_lut.py` hook
+and falls back to LUTs if the hook is absent. Every final nextpnr clock
+must pass and the IceTime estimate must meet the core target. After timing
+passes, `icepack -s` keeps flash awake and the CLI atomically replaces
+the bitstream. Flash checks the LP8K size range, sync header and programmer
 availability. It prints the command by default. Only `--yes` invokes tinyprog.
 Use `--port DEV` to select the bootloader serial port.
