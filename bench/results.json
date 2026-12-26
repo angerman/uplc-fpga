@@ -1,0 +1,852 @@
+{
+  "host": {
+    "platform": "macOS-26.5.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.11"
+  },
+  "evaluators_found": {
+    "uplc2rtl": "/Users/angerman/Projects/zw3rk/uplc-fpga/compiler/uplc2rtl/target/release/uplc2rtl",
+    "uplc_cek_bx": "/Users/angerman/Projects/zw3rk/uplc-fpga/hw/cek/uplc_cek_engine.v",
+    "uplc_pq_xip_bx": "/Users/angerman/Projects/zw3rk/uplc-fpga/hw/xip/pq_xip_bx_top.v",
+    "uplcrane": "/Users/angerman/Projects/zw3rk/uplcrane/target/release/uplcrane",
+    "pluc": "/Users/angerman/Projects/zw3rk/pluc-claude-code/bin/pluc",
+    "ref_cek_py": "/Users/angerman/Projects/zw3rk/uplc-fpga/tests/golden/ref_cek.py",
+    "aiken": null,
+    "uplc_haskell": null
+  },
+  "pnr": {
+    "cek": {
+      "lc": 7235,
+      "lc_max": 7680,
+      "ebr": 32,
+      "ebr_max": 32,
+      "core_fmax_mhz": 34.17,
+      "core_verdict": "PASS",
+      "core_target_mhz": 16.0,
+      "usb_fmax_mhz": 54.75,
+      "usb_verdict": "PASS"
+    },
+    "pq_xip": {
+      "lc": 6738,
+      "lc_max": 7680,
+      "ebr": 25,
+      "ebr_max": 32,
+      "core_fmax_mhz": 39.21,
+      "core_verdict": "PASS",
+      "core_target_mhz": 16.0,
+      "usb_fmax_mhz": 55.22,
+      "usb_verdict": "PASS"
+    },
+    "rtl_fib": {
+      "lc": 2669,
+      "lc_max": 7680,
+      "ebr": 2,
+      "ebr_max": 32,
+      "core_fmax_mhz": 51.12,
+      "core_verdict": "PASS",
+      "core_target_mhz": 16.0,
+      "usb_fmax_mhz": 55.19,
+      "usb_verdict": "PASS"
+    },
+    "rtl_vesting": {
+      "lc": 3154,
+      "lc_max": 7680,
+      "ebr": 2,
+      "ebr_max": 32,
+      "core_fmax_mhz": 45.63,
+      "core_verdict": "PASS",
+      "core_target_mhz": 16.0,
+      "usb_fmax_mhz": 56.67,
+      "usb_verdict": "PASS"
+    },
+    "rtl_escrow": {
+      "lc": 3836,
+      "lc_max": 7680,
+      "ebr": 2,
+      "ebr_max": 32,
+      "core_fmax_mhz": 50.76,
+      "core_verdict": "PASS",
+      "core_target_mhz": 16.0,
+      "usb_fmax_mhz": 54.29,
+      "usb_verdict": "PASS"
+    },
+    "rtl_hashlock_sha256": {
+      "lc": 6733,
+      "lc_max": 7680,
+      "ebr": 4,
+      "ebr_max": 32,
+      "core_fmax_mhz": 43.01,
+      "core_verdict": "PASS",
+      "core_target_mhz": 16.0,
+      "usb_fmax_mhz": 53.22,
+      "usb_verdict": "PASS"
+    }
+  },
+  "workloads": [
+    {
+      "name": "fib(20)",
+      "category": "Compute / Z1 Loop",
+      "cek_cycles": 860993,
+      "cek_steps": 1482,
+      "cek_peak_heap": 326,
+      "cek_peak_stack": 6,
+      "cek_us_16mhz": 53812.06,
+      "cek_us_fmax": 25197.34,
+      "rtl_cycles": 22,
+      "rtl_fmax_mhz": 51.12,
+      "rtl_us_16mhz": 1.375,
+      "rtl_us_fmax": 0.43,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 11.0,
+          "cold_total_us": 38.43
+        },
+        "lazy": {
+          "run_us": 143.33,
+          "cold_total_us": 418.92
+        },
+        "eager": {
+          "run_us": 8.96,
+          "cold_total_us": 574.68
+        },
+        "fast": {
+          "run_us": 10.21,
+          "cold_total_us": 644.46
+        }
+      },
+      "pluc": {
+        "wall_us": 3783.08,
+        "ex_cpu": 19784442,
+        "ex_mem": 81722
+      },
+      "ref_cek_py": {
+        "wall_us": 399.21,
+        "steps": 1482
+      }
+    },
+    {
+      "name": "fib(36)",
+      "category": "Compute / Z1 Loop",
+      "cek_cycles": 1620241,
+      "cek_steps": 2618,
+      "cek_peak_heap": 327,
+      "cek_peak_stack": 6,
+      "cek_us_16mhz": 101265.06,
+      "cek_us_fmax": 47417.06,
+      "rtl_cycles": 38,
+      "rtl_fmax_mhz": 51.12,
+      "rtl_us_16mhz": 2.375,
+      "rtl_us_fmax": 0.743,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 11.54,
+          "cold_total_us": 42.17
+        },
+        "lazy": {
+          "run_us": 171.04,
+          "cold_total_us": 498.71
+        },
+        "eager": {
+          "run_us": 11.29,
+          "cold_total_us": 624.29
+        },
+        "fast": {
+          "run_us": 10.54,
+          "cold_total_us": 658.13
+        }
+      },
+      "pluc": {
+        "wall_us": 5183.54,
+        "ex_cpu": 35061210,
+        "ex_mem": 144218
+      },
+      "ref_cek_py": {
+        "wall_us": 901.42,
+        "steps": 2618
+      }
+    },
+    {
+      "name": "sum_to(100)",
+      "category": "Compute / Z1 Loop",
+      "cek_cycles": 4287081,
+      "cek_steps": 6657,
+      "cek_peak_heap": 328,
+      "cek_peak_stack": 6,
+      "cek_us_16mhz": 267942.56,
+      "cek_us_fmax": 125463.3,
+      "rtl_cycles": 102,
+      "rtl_fmax_mhz": null,
+      "rtl_us_16mhz": 6.375,
+      "rtl_us_fmax": null,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 13.67,
+          "cold_total_us": 47.83
+        },
+        "lazy": {
+          "run_us": 177.12,
+          "cold_total_us": 503.58
+        },
+        "eager": {
+          "run_us": 12.83,
+          "cold_total_us": 715.83
+        },
+        "fast": {
+          "run_us": 12.79,
+          "cold_total_us": 686.5
+        }
+      },
+      "pluc": {
+        "wall_us": 4743.25,
+        "ex_cpu": 90462186,
+        "ex_mem": 363902
+      },
+      "ref_cek_py": {
+        "wall_us": 1812.42,
+        "steps": 6657
+      }
+    },
+    {
+      "name": "factorial(12)",
+      "category": "Compute / Z1 Loop",
+      "cek_cycles": 7577121,
+      "cek_steps": 783,
+      "cek_peak_heap": 301,
+      "cek_peak_stack": 6,
+      "cek_us_16mhz": 473570.06,
+      "cek_us_fmax": 221747.76,
+      "rtl_cycles": 71,
+      "rtl_fmax_mhz": null,
+      "rtl_us_16mhz": 4.438,
+      "rtl_us_fmax": null,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 13.83,
+          "cold_total_us": 51.88
+        },
+        "lazy": {
+          "run_us": 193.75,
+          "cold_total_us": 552.08
+        },
+        "eager": {
+          "run_us": 13.58,
+          "cold_total_us": 783.67
+        },
+        "fast": {
+          "run_us": 12.54,
+          "cold_total_us": 714.38
+        }
+      },
+      "pluc": {
+        "wall_us": 4936.29,
+        "ex_cpu": 10400503,
+        "ex_mem": 42968
+      },
+      "ref_cek_py": {
+        "wall_us": 304.25,
+        "steps": 783
+      }
+    },
+    {
+      "name": "gcd(48, 18)",
+      "category": "Compute / Signed Mod Loop",
+      "cek_cycles": 6041833,
+      "cek_steps": 231,
+      "cek_peak_heap": 89,
+      "cek_peak_stack": 6,
+      "cek_us_16mhz": 377614.56,
+      "cek_us_fmax": 176816.89,
+      "rtl_cycles": 203,
+      "rtl_fmax_mhz": null,
+      "rtl_us_16mhz": 12.688,
+      "rtl_us_fmax": null,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 19.96,
+          "cold_total_us": 72.46
+        },
+        "lazy": {
+          "run_us": 249.17,
+          "cold_total_us": 779.84
+        },
+        "eager": {
+          "run_us": 21.21,
+          "cold_total_us": 1121.62
+        },
+        "fast": {
+          "run_us": 22.38,
+          "cold_total_us": 1064.92
+        }
+      },
+      "pluc": {
+        "wall_us": 7256.71,
+        "ex_cpu": 2958651,
+        "ex_mem": 12911
+      },
+      "ref_cek_py": {
+        "wall_us": 219.79,
+        "steps": 231
+      }
+    },
+    {
+      "name": "vesting (accept)",
+      "category": "Cardano Validator",
+      "cek_cycles": 34681,
+      "cek_steps": 72,
+      "cek_peak_heap": 31,
+      "cek_peak_stack": 6,
+      "cek_us_16mhz": 2167.56,
+      "cek_us_fmax": 1014.95,
+      "rtl_cycles": 2,
+      "rtl_fmax_mhz": 45.63,
+      "rtl_us_16mhz": 0.125,
+      "rtl_us_fmax": 0.044,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 14.62,
+          "cold_total_us": 51.42
+        },
+        "lazy": {
+          "run_us": 18.79,
+          "cold_total_us": 476.96
+        },
+        "eager": {
+          "run_us": 17.12,
+          "cold_total_us": 403.5
+        },
+        "fast": {
+          "run_us": 14.83,
+          "cold_total_us": 357.87
+        }
+      },
+      "pluc": {
+        "wall_us": 5377.83,
+        "ex_cpu": 849090,
+        "ex_mem": 4004
+      },
+      "ref_cek_py": {
+        "wall_us": 108.62,
+        "steps": 72
+      }
+    },
+    {
+      "name": "vesting (reject signer)",
+      "category": "Cardano Validator",
+      "cek_cycles": 21677,
+      "cek_steps": 46,
+      "cek_peak_heap": 21,
+      "cek_peak_stack": 6,
+      "cek_us_16mhz": 1354.81,
+      "cek_us_fmax": 634.39,
+      "rtl_cycles": 2,
+      "rtl_fmax_mhz": 45.63,
+      "rtl_us_16mhz": 0.125,
+      "rtl_us_fmax": 0.044,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 15.5,
+          "cold_total_us": 56.58
+        },
+        "lazy": {
+          "run_us": 15.5,
+          "cold_total_us": 307.08
+        },
+        "eager": {
+          "run_us": 14.88,
+          "cold_total_us": 391.29
+        },
+        "fast": {
+          "run_us": 16.29,
+          "cold_total_us": 416.75
+        }
+      },
+      "pluc": {
+        "wall_us": 5676.0,
+        "ex_cpu": null,
+        "ex_mem": null
+      },
+      "ref_cek_py": {
+        "wall_us": 94.5,
+        "steps": 0
+      }
+    },
+    {
+      "name": "escrow (accept pay)",
+      "category": "Cardano Validator",
+      "cek_cycles": 65689,
+      "cek_steps": 117,
+      "cek_peak_heap": 53,
+      "cek_peak_stack": 8,
+      "cek_us_16mhz": 4105.56,
+      "cek_us_fmax": 1922.42,
+      "rtl_cycles": 2,
+      "rtl_fmax_mhz": 50.76,
+      "rtl_us_16mhz": 0.125,
+      "rtl_us_fmax": 0.039,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 15.54,
+          "cold_total_us": 55.12
+        },
+        "lazy": {
+          "run_us": 16.0,
+          "cold_total_us": 524.34
+        },
+        "eager": {
+          "run_us": 14.38,
+          "cold_total_us": 556.0
+        },
+        "fast": {
+          "run_us": 13.5,
+          "cold_total_us": 490.71
+        }
+      },
+      "pluc": {
+        "wall_us": 4951.58,
+        "ex_cpu": 1377472,
+        "ex_mem": 6506
+      },
+      "ref_cek_py": {
+        "wall_us": 206.75,
+        "steps": 117
+      }
+    },
+    {
+      "name": "hashlock sha2_256 (accept)",
+      "category": "Cardano Hash Validator",
+      "cek_cycles": 18865,
+      "cek_steps": 41,
+      "cek_peak_heap": 18,
+      "cek_peak_stack": 7,
+      "cek_us_16mhz": 1179.06,
+      "cek_us_fmax": 552.09,
+      "rtl_cycles": 140,
+      "rtl_fmax_mhz": 43.01,
+      "rtl_us_16mhz": 8.75,
+      "rtl_us_fmax": 3.255,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 16.5,
+          "cold_total_us": 56.96
+        },
+        "lazy": {
+          "run_us": 17.38,
+          "cold_total_us": 209.71
+        },
+        "eager": {
+          "run_us": 20.96,
+          "cold_total_us": 408.29
+        },
+        "fast": {
+          "run_us": 17.83,
+          "cold_total_us": 264.08
+        }
+      },
+      "pluc": {
+        "wall_us": 5886.96,
+        "ex_cpu": 750444,
+        "ex_mem": 2306
+      },
+      "ref_cek_py": {
+        "wall_us": 54.5,
+        "steps": 41
+      }
+    },
+    {
+      "name": "hashlock blake2b_256 (accept)",
+      "category": "Cardano Hash Validator",
+      "cek_cycles": 20277,
+      "cek_steps": 41,
+      "cek_peak_heap": 18,
+      "cek_peak_stack": 7,
+      "cek_us_16mhz": 1267.31,
+      "cek_us_fmax": 593.42,
+      "rtl_cycles": 1556,
+      "rtl_fmax_mhz": null,
+      "rtl_us_16mhz": 97.25,
+      "rtl_us_fmax": null,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 15.71,
+          "cold_total_us": 50.09
+        },
+        "lazy": {
+          "run_us": 14.83,
+          "cold_total_us": 199.83
+        },
+        "eager": {
+          "run_us": 14.75,
+          "cold_total_us": 286.79
+        },
+        "fast": {
+          "run_us": 13.08,
+          "cold_total_us": 216.91
+        }
+      },
+      "pluc": {
+        "wall_us": 4613.33,
+        "ex_cpu": 666865,
+        "ex_mem": 2306
+      },
+      "ref_cek_py": {
+        "wall_us": 50.54,
+        "steps": 41
+      }
+    },
+    {
+      "name": "crypto_hashes (sha2+b2b256+224)",
+      "category": "Hardware Hash Builtins",
+      "cek_cycles": 51833,
+      "cek_steps": 89,
+      "cek_peak_heap": 40,
+      "cek_peak_stack": 7,
+      "cek_us_16mhz": 3239.56,
+      "cek_us_fmax": 1516.92,
+      "rtl_cycles": null,
+      "rtl_fmax_mhz": null,
+      "rtl_us_16mhz": null,
+      "rtl_us_fmax": null,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 17.58,
+          "cold_total_us": 53.96
+        },
+        "lazy": {
+          "run_us": 18.71,
+          "cold_total_us": 298.67
+        },
+        "eager": {
+          "run_us": 16.67,
+          "cold_total_us": 375.17
+        },
+        "fast": {
+          "run_us": 22.5,
+          "cold_total_us": 451.75
+        }
+      },
+      "pluc": {
+        "wall_us": 6550.62,
+        "ex_cpu": 1770239,
+        "ex_mem": 4718
+      },
+      "ref_cek_py": {
+        "wall_us": 162.92,
+        "steps": 89
+      }
+    },
+    {
+      "name": "bigint_divmod (128-bit)",
+      "category": "Multi-Limb BigInt",
+      "cek_cycles": 7548653,
+      "cek_steps": 68,
+      "cek_peak_heap": 27,
+      "cek_peak_stack": 6,
+      "cek_us_16mhz": 471790.81,
+      "cek_us_fmax": 220914.63,
+      "rtl_cycles": null,
+      "rtl_fmax_mhz": null,
+      "rtl_us_16mhz": null,
+      "rtl_us_fmax": null,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 20.62,
+          "cold_total_us": 65.5
+        },
+        "lazy": {
+          "run_us": 20.83,
+          "cold_total_us": 379.62
+        },
+        "eager": {
+          "run_us": 21.29,
+          "cold_total_us": 450.04
+        },
+        "fast": {
+          "run_us": 19.54,
+          "cold_total_us": 403.17
+        }
+      },
+      "pluc": {
+        "wall_us": 5360.88,
+        "ex_cpu": 1447520,
+        "ex_mem": 3615
+      },
+      "ref_cek_py": {
+        "wall_us": 115.83,
+        "steps": 68
+      }
+    },
+    {
+      "name": "plutus_data_ops (Data+CBOR)",
+      "category": "Plutus Data & CBOR",
+      "cek_cycles": 71885,
+      "cek_steps": 115,
+      "cek_peak_heap": 58,
+      "cek_peak_stack": 7,
+      "cek_us_16mhz": 4492.81,
+      "cek_us_fmax": 2103.75,
+      "rtl_cycles": null,
+      "rtl_fmax_mhz": null,
+      "rtl_us_16mhz": null,
+      "rtl_us_fmax": null,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 18.33,
+          "cold_total_us": 52.62
+        },
+        "lazy": {
+          "run_us": 19.17,
+          "cold_total_us": 372.71
+        },
+        "eager": {
+          "run_us": 20.79,
+          "cold_total_us": 458.04
+        },
+        "fast": {
+          "run_us": 20.92,
+          "cold_total_us": 417.83
+        }
+      },
+      "pluc": {
+        "wall_us": 4791.46,
+        "ex_cpu": 6836459,
+        "ex_mem": 6362
+      },
+      "ref_cek_py": {
+        "wall_us": 134.58,
+        "steps": 115
+      }
+    },
+    {
+      "name": "fib10_rec (double recursion)",
+      "category": "General Higher-Order / Stack",
+      "cek_cycles": 6538025,
+      "cek_steps": 10084,
+      "cek_peak_heap": 327,
+      "cek_peak_stack": 24,
+      "cek_us_16mhz": 408626.56,
+      "cek_us_fmax": 191338.16,
+      "rtl_cycles": null,
+      "rtl_fmax_mhz": null,
+      "rtl_us_16mhz": null,
+      "rtl_us_fmax": null,
+      "uplcrane": {
+        "baseline": {
+          "run_us": 14.5,
+          "cold_total_us": 48.46
+        },
+        "lazy": {
+          "run_us": 212.5,
+          "cold_total_us": 591.42
+        },
+        "eager": {
+          "run_us": 13.71,
+          "cold_total_us": 706.63
+        },
+        "fast": {
+          "run_us": 12.0,
+          "cold_total_us": 663.08
+        }
+      },
+      "pluc": {
+        "wall_us": 4489.21,
+        "ex_cpu": 135698834,
+        "ex_mem": 549482
+      },
+      "ref_cek_py": {
+        "wall_us": 2433.37,
+        "steps": 10084
+      }
+    }
+  ],
+  "e2e_streamed_pq": {
+    "sha2_256": {
+      "builtin": 18,
+      "stream_bytes": 0,
+      "cycles": 6872,
+      "accepted": true
+    },
+    "sha3_256": {
+      "builtin": 19,
+      "stream_bytes": 0,
+      "cycles": 53316,
+      "accepted": true
+    },
+    "keccak_256": {
+      "builtin": 71,
+      "stream_bytes": 0,
+      "cycles": 53451,
+      "accepted": true
+    },
+    "ripemd_160": {
+      "builtin": 86,
+      "stream_bytes": 0,
+      "cycles": 164422,
+      "accepted": true
+    },
+    "slh_dsa_valid": {
+      "builtin": 224,
+      "stream_bytes": 7888,
+      "cycles": 8814554,
+      "accepted": true
+    },
+    "fn_dsa_valid": {
+      "builtin": 225,
+      "stream_bytes": 1563,
+      "cycles": 11000455,
+      "accepted": true
+    },
+    "fn_dsa_tampered": {
+      "builtin": 225,
+      "stream_bytes": 1563,
+      "cycles": 7232111,
+      "accepted": false
+    }
+  },
+  "xip_crypto": [
+    {
+      "op": "sha2_256 (\"abc\")",
+      "id": 18,
+      "stream_bytes": 0,
+      "cycles": 6872,
+      "source": "Live E2E uplc-bx --sim -> bx_shell_core -> pq_xip_engine",
+      "ms_16mhz": 0.429,
+      "ms_fmax": 0.175
+    },
+    {
+      "op": "sha3_256 (\"abc\")",
+      "id": 19,
+      "stream_bytes": 0,
+      "cycles": 53316,
+      "source": "Live E2E uplc-bx --sim -> bx_shell_core -> pq_xip_engine",
+      "ms_16mhz": 3.332,
+      "ms_fmax": 1.36
+    },
+    {
+      "op": "keccak_256 (\"abc\")",
+      "id": 71,
+      "stream_bytes": 0,
+      "cycles": 53451,
+      "source": "Live E2E uplc-bx --sim -> bx_shell_core -> pq_xip_engine",
+      "ms_16mhz": 3.341,
+      "ms_fmax": 1.363
+    },
+    {
+      "op": "ripemd_160 (\"abc\")",
+      "id": 86,
+      "stream_bytes": 0,
+      "cycles": 164422,
+      "source": "Live E2E uplc-bx --sim -> bx_shell_core -> pq_xip_engine",
+      "ms_16mhz": 10.276,
+      "ms_fmax": 4.193
+    },
+    {
+      "op": "SLH-DSA-SHA2-128s (FIPS 205, accept)",
+      "id": 224,
+      "stream_bytes": 7888,
+      "cycles": 8814554,
+      "source": "Live E2E uplc-bx --sim --stream -> bx_shell_core -> asleep flash -> pq_xip_engine",
+      "ms_16mhz": 550.91,
+      "ms_fmax": 224.804
+    },
+    {
+      "op": "FN-DSA-512 (Falcon-512, accept)",
+      "id": 225,
+      "stream_bytes": 1563,
+      "cycles": 11000455,
+      "source": "Live E2E uplc-bx --sim --stream -> bx_shell_core -> asleep flash -> pq_xip_engine",
+      "ms_16mhz": 687.528,
+      "ms_fmax": 280.552
+    },
+    {
+      "op": "FN-DSA-512 (Falcon-512, tampered reject)",
+      "id": 225,
+      "stream_bytes": 1563,
+      "cycles": 7232111,
+      "source": "Live E2E uplc-bx --sim --stream -> bx_shell_core -> asleep flash -> pq_xip_engine",
+      "ms_16mhz": 452.007,
+      "ms_fmax": 184.446
+    },
+    {
+      "op": "ML-DSA-44 (FIPS 204, accept)",
+      "id": 226,
+      "stream_bytes": 10644,
+      "cycles": 52857718,
+      "source": "Verilator SPI-Flash XIP + hardware SHAKE128/256 MMIO (hw/xip/test_xip.sh)",
+      "ms_16mhz": 3303.607,
+      "ms_fmax": 1348.067
+    },
+    {
+      "op": "ML-DSA-65 (FIPS 204, accept)",
+      "id": 227,
+      "stream_bytes": 21261,
+      "cycles": 94829123,
+      "source": "Verilator SPI-Flash XIP + hardware SHAKE128/256 MMIO (hw/xip/test_xip.sh)",
+      "ms_16mhz": 5926.82,
+      "ms_fmax": 2418.493
+    },
+    {
+      "op": "ML-DSA-87 (FIPS 204, accept)",
+      "id": 228,
+      "stream_bytes": 38579,
+      "cycles": 168402289,
+      "source": "Verilator SPI-Flash XIP + on-the-fly A_hat row streaming (<=6 KB RAM)",
+      "ms_16mhz": 10525.143,
+      "ms_fmax": 4294.881
+    },
+    {
+      "op": "verifyEcdsaSecp256k1Signature (accept)",
+      "id": 52,
+      "stream_bytes": 0,
+      "cycles": 249534605,
+      "source": "Verilator SPI-Flash XIP (CIP-49 low-S + 0-sig compliant)",
+      "ms_16mhz": 15595.913,
+      "ms_fmax": 6364.055
+    },
+    {
+      "op": "verifySchnorrSecp256k1Signature (BIP-340)",
+      "id": 53,
+      "stream_bytes": 0,
+      "cycles": 249138861,
+      "source": "Verilator SPI-Flash XIP + hardware SHA-256 MMIO",
+      "ms_16mhz": 15571.179,
+      "ms_fmax": 6353.962
+    },
+    {
+      "op": "verifyEd25519Signature (RFC 8032)",
+      "id": 21,
+      "stream_bytes": 0,
+      "cycles": 920913039,
+      "source": "Verilator SPI-Flash XIP",
+      "ms_16mhz": 57557.065,
+      "ms_fmax": 23486.688
+    },
+    {
+      "op": "bls12_381_G1_neg",
+      "id": 55,
+      "stream_bytes": 0,
+      "cycles": 423884223,
+      "source": "Verilator SPI-Flash XIP",
+      "ms_16mhz": 26492.764,
+      "ms_fmax": 10810.615
+    },
+    {
+      "op": "bls12_381_G1_add",
+      "id": 54,
+      "stream_bytes": 0,
+      "cycles": 859547907,
+      "source": "Verilator SPI-Flash XIP",
+      "ms_16mhz": 53721.744,
+      "ms_fmax": 21921.65
+    },
+    {
+      "op": "bls12_381_G1_scalarMul",
+      "id": 56,
+      "stream_bytes": 0,
+      "cycles": 1207055423,
+      "source": "Verilator SPI-Flash XIP",
+      "ms_16mhz": 75440.964,
+      "ms_fmax": 30784.377
+    }
+  ],
+  "elapsed_s": 207.24
+}
