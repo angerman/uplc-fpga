@@ -36,14 +36,15 @@ checkBytes: add i j; add i pool; input t 0; cmp t i; lo bad; jmp checked
 checkInt: shl i 3; add i ints; cmp i aux; hs bad; jmp checked
 checkCompound: cmpi l 4; eq checkTwo; cmpi l 6; eq checkTwo
 cmpi l 9; lo checked; jmp checkOne
-checkTwo: shl j 2; addi j 8; addi j 8; cmp j ints; hs bad
-checkOne: shl i 2; addi i 8; addi i 8; cmp i ints; hs bad
+checkTwo: mov t j; call checkRef
+checkOne: mov t i; call checkRef
 checked: addi node 1; mov t node; shl t 2; addi t 8; addi t 8
 cmp t ints; lo validate
 mov p aux
 validateAux: cmp p pool; eq validated
-ld i p; lit t 512; cmp i t; hs bad; shl i 2; addi i 8; addi i 8
-cmp i ints; hs bad; addi p 2; jmp validateAux
+ld i p; lit t 512; cmp i t; hs bad; mov t i; call checkRef
+addi p 2; jmp validateAux
+checkRef: shl t 2; addi t 8; addi t 8; cmp t ints; hs bad; ret
 validated: pop node
 # Parse the entire argument block before running the program. Each value
 # becomes the argument of a synthetic outer Apply, last argument deepest.

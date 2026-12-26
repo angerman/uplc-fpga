@@ -45,7 +45,7 @@ module uplc_cek_engine #(parameter ENABLE_SHA256 = 1, parameter ENABLE_BLAKE2B =
 localparam FETCH=0, DECODE=1, OPERAND=2, COMMIT=3;
 reg [1:0] phase;
 reg [11:0] pc;
-reg [15:0] rom [0:2559];
+reg [15:0] rom [0:2047];
 initial $readmemh("hw/cek/cek.hex", rom);
 reg [15:0] held, literal;
 wire [15:0] ir = phase == DECODE ? literal : held;
@@ -292,7 +292,7 @@ always @* begin
     endcase
 end
 always @(posedge clk) begin
-    literal <= rom[phase == OPERAND ? next_pc : pc];
+    literal <= rom[phase == OPERAND ? next_pc[10:0] : pc[10:0]];
     if (phase == DECODE) held <= literal;
     operand <= regs[phase == DECODE ? sel : dst];
     if (phase == OPERAND) src <= operand;

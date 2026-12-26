@@ -53,7 +53,7 @@ def encode(op, *args):
 
 words = [encode(*row) for row in code]
 print('CEK states:', len(words))
-assert len(words) <= 2560
+assert len(words) <= 2048
 (root / 'cek.hex').write_text(''.join(f'{w:04x}\n' for w in words))
 (root / 'build').mkdir(exist_ok=True)
 (root / 'build/labels').write_text(''.join(f'{pc:04x} {s}\n' for s, pc in labels.items()))
