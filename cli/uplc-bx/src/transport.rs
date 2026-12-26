@@ -1,4 +1,4 @@
-//! One outstanding request at a time, with a deadline for the entire exchange.
+//! One deadline per exchange, including all STREAM acknowledgements during EXEC.
 use crate::{proto, Result};
 use std::{
     fs::{self, File, OpenOptions},
@@ -119,9 +119,25 @@ impl Transport {
     }
 
     pub fn request(&mut self, cmd: u8, payload: &[u8]) -> Result<Vec<u8>> {
-        let frame = proto::frame(cmd, payload)?;
         let deadline =
             Instant::now() + Duration::from_secs(if cmd == proto::EXEC { 60 } else { 5 });
+        self.send(cmd, payload, deadline)?;
+        self.receive(cmd, payload, deadline)
+    }
+
+    pub fn exec_streamed(&mut self, args: &[u8], bytes: &[u8]) -> Result<Vec<u8>> {
+        let chunks = proto::stream_chunks(args, bytes)?;
+        let deadline = Instant::now() + Duration::from_secs(60);
+        self.send(proto::EXEC, args, deadline)?;
+        for payload in chunks {
+            self.send(proto::STREAM, &payload, deadline)?;
+            self.receive(proto::STREAM, &payload, deadline)?;
+        }
+        self.receive(proto::EXEC, args, deadline)
+    }
+
+    fn send(&mut self, cmd: u8, payload: &[u8], deadline: Instant) -> Result<()> {
+        let frame = proto::frame(cmd, payload)?;
         match &mut self.0 {
             Endpoint::Serial(file, _) => {
                 let mut remaining = frame.as_slice();
@@ -134,17 +150,24 @@ impl Transport {
                         Err(e) => return Err(e.into()),
                     }
                 }
-                proto::response(&mut TimedRead(file, deadline), cmd, payload)
             }
             Endpoint::Simulator(child) => {
-                // A single frame fits in an empty pipe, even for a stalled reader.
                 child.stdin.as_mut().unwrap().write_all(&frame)?;
-                proto::response(
-                    &mut TimedRead(child.stdout.as_mut().unwrap(), deadline),
-                    cmd,
-                    payload,
-                )
             }
+        }
+        Ok(())
+    }
+
+    fn receive(&mut self, cmd: u8, payload: &[u8], deadline: Instant) -> Result<Vec<u8>> {
+        match &mut self.0 {
+            Endpoint::Serial(file, _) => {
+                proto::response(&mut TimedRead(file, deadline), cmd, payload)
+            }
+            Endpoint::Simulator(child) => proto::response(
+                &mut TimedRead(child.stdout.as_mut().unwrap(), deadline),
+                cmd,
+                payload,
+            ),
         }
     }
 }
@@ -216,6 +239,42 @@ impl<T: Read + AsRawFd> Read for TimedRead<'_, T> {
                 Err(e) if retry(&e) => continue,
                 other => return other,
             }
+        }
+    }
+}
+
+#[test]
+fn empty_stream_exchange() {
+    let args = proto::args(&["int:224,bs:".into()]).unwrap();
+    let exec = proto::frame(proto::EXEC, &args).unwrap();
+    let chunk = proto::frame(proto::STREAM, &[0, 0, 3, 224]).unwrap();
+    let mut result = [0; 28];
+    result[1] = 3;
+    for seq in [0, 1] {
+        let ack = proto::frame(0x80, &[seq, 0, 0, 0]).unwrap();
+        let reply = proto::frame(0x85, &result).unwrap();
+        let peer = format!(
+            r#"
+import sys
+for msg in ({exec:?}, {chunk:?}):
+    assert sys.stdin.buffer.read(len(msg)) == bytes(msg)
+sys.stdout.buffer.write(bytes({ack:?} + {reply:?}))
+"#
+        );
+        let child = Command::new("timeout")
+            .args(["5", "python3", "-Bc", &peer])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let exchange = Transport(Endpoint::Simulator(child)).exec_streamed(&args, &[]);
+        if seq == 0 {
+            assert_eq!(exchange.unwrap(), result);
+        } else {
+            assert_eq!(
+                exchange.unwrap_err().to_string(),
+                "incorrect transfer acknowledgement"
+            );
         }
     }
 }

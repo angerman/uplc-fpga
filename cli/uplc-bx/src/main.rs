@@ -12,12 +12,13 @@ const HELP: &str = "Usage:
   uplc-bx ping [--port DEV | --sim BIN] [TEXT]
   uplc-bx info [--port DEV | --sim BIN] [--json]
   uplc-bx reset [--port DEV | --sim BIN]
-  uplc-bx run FILE [--args SPEC...] [--port DEV | --sim BIN] [--json]
+  uplc-bx run FILE [--args SPEC...] [--stream FILE] [--port DEV | --sim BIN] [--json]
   uplc-bx compile FILE --out DIR [--name NAME] [--clock-mhz 16|48] [--enable-xip] [--synth]
   uplc-bx flash BITSTREAM [--port DEV] [--dry-run | --yes]
 
 FILE is raw .flat or UTF-8 .uplc. Fixed RTL runs the program already on the board.
-SPEC is int:-42, bs:cafe, bool:true, bool:false or unit. Flash defaults to dry-run.";
+SPEC is int:-42, bs:cafe, bool:true, bool:false or unit. Flash defaults to dry-run.
+For --stream, start --args with int:BUILTIN_ID (0..255) followed by bs:MAILBOX.";
 
 #[derive(Default)]
 struct Options {
@@ -25,6 +26,7 @@ struct Options {
     sim: Option<String>,
     json: bool,
     args: Vec<String>,
+    stream: Option<String>,
     out: Option<String>,
     name: Option<String>,
     clock: Option<u8>,
@@ -48,6 +50,7 @@ fn parse(command: &str, input: impl Iterator<Item = String>) -> Result<(Options,
             ("ping" | "info" | "reset" | "run" | "flash", "--port") => o.port = Some(value()?),
             ("ping" | "info" | "reset" | "run", "--sim") => o.sim = Some(value()?),
             ("info" | "run", "--json") => o.json = true,
+            ("run", "--stream") => o.stream = Some(value()?),
             ("run", "--args") => {
                 o.args.push(value()?);
                 while iter.peek().is_some_and(|a| !a.starts_with("--")) {
@@ -157,13 +160,17 @@ fn run() -> Result<ExitCode> {
         "run" => {
             let path = file()?;
             let args = proto::args(&o.args)?;
+            let stream = o.stream.as_ref().map(fs::read).transpose()?;
             let mut link = connect()?;
             let info = proto::info(&link.request(proto::INFO, &[])?)?;
             if info.caps & proto::CAP_LOADABLE != 0 {
                 load(&mut link, &fs::read(path)?, info.max_prog_bytes)?;
             }
             let start = Instant::now();
-            let reply = link.request(proto::EXEC, &args)?;
+            let reply = match stream {
+                Some(bytes) => link.exec_streamed(&args, &bytes)?,
+                None => link.request(proto::EXEC, &args)?,
+            };
             let ms = start.elapsed().as_secs_f64() * 1000.;
             let result = proto::result(&reply)?;
             print_result(&result, info.clk_mhz, ms, o.json);
