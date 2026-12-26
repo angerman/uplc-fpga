@@ -1,0 +1,9 @@
+[package]
+name = "uplc-bx"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "TinyFPGA BX UPLC host and Verilator client"
+
+[dependencies]
+uplc2rtl = { path = "../../compiler/uplc2rtl" }
