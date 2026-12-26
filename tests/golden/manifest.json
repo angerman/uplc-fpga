@@ -1,0 +1,941 @@
+{
+  "closed": [
+    {
+      "name": "bigint_divmod",
+      "uplc": "examples/bigint_divmod.uplc",
+      "flat": "examples/bigint_divmod.flat",
+      "flat_bytes": 71,
+      "img_bytes": 186,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 753086421975308642212345678906
+      },
+      "ref_steps": 68
+    },
+    {
+      "name": "bytestring_ops",
+      "uplc": "examples/bytestring_ops.uplc",
+      "flat": "examples/bytestring_ops.flat",
+      "flat_bytes": 60,
+      "img_bytes": 214,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 179
+      },
+      "ref_steps": 77
+    },
+    {
+      "name": "constr_case",
+      "uplc": "examples/constr_case.uplc",
+      "flat": "examples/constr_case.flat",
+      "flat_bytes": 30,
+      "img_bytes": 144,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 42
+      },
+      "ref_steps": 21
+    },
+    {
+      "name": "crypto_hashes",
+      "uplc": "examples/crypto_hashes.uplc",
+      "flat": "examples/crypto_hashes.flat",
+      "flat_bytes": 158,
+      "img_bytes": 321,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 1
+      },
+      "ref_steps": 89
+    },
+    {
+      "name": "delay_force",
+      "uplc": "examples/delay_force.uplc",
+      "flat": "examples/delay_force.flat",
+      "flat_bytes": 23,
+      "img_bytes": 124,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 42
+      },
+      "ref_steps": 35
+    },
+    {
+      "name": "escrow_accept_pay",
+      "uplc": "examples/escrow_accept_pay.uplc",
+      "flat": "examples/escrow_accept_pay.flat",
+      "flat_bytes": 201,
+      "img_bytes": 576,
+      "expected": {
+        "status": "ok",
+        "type": "unit",
+        "value": null
+      },
+      "ref_steps": 117
+    },
+    {
+      "name": "escrow_accept_refund",
+      "uplc": "examples/escrow_accept_refund.uplc",
+      "flat": "examples/escrow_accept_refund.flat",
+      "flat_bytes": 198,
+      "img_bytes": 576,
+      "expected": {
+        "status": "ok",
+        "type": "unit",
+        "value": null
+      },
+      "ref_steps": 142
+    },
+    {
+      "name": "escrow_reject_early_refund",
+      "uplc": "examples/escrow_reject_early_refund.uplc",
+      "flat": "examples/escrow_reject_early_refund.flat",
+      "flat_bytes": 198,
+      "img_bytes": 576,
+      "expected": {
+        "status": "error",
+        "code": "eval",
+        "message": "explicit (error)"
+      },
+      "ref_steps": 0
+    },
+    {
+      "name": "escrow_reject_underpaid",
+      "uplc": "examples/escrow_reject_underpaid.uplc",
+      "flat": "examples/escrow_reject_underpaid.flat",
+      "flat_bytes": 201,
+      "img_bytes": 584,
+      "expected": {
+        "status": "error",
+        "code": "eval",
+        "message": "explicit (error)"
+      },
+      "ref_steps": 0
+    },
+    {
+      "name": "factorial12",
+      "uplc": "examples/factorial12.uplc",
+      "flat": "examples/factorial12.flat",
+      "flat_bytes": 58,
+      "img_bytes": 264,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 479001600
+      },
+      "ref_steps": 783
+    },
+    {
+      "name": "fib10_rec",
+      "uplc": "examples/fib10_rec.uplc",
+      "flat": "examples/fib10_rec.flat",
+      "flat_bytes": 59,
+      "img_bytes": 276,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 55
+      },
+      "ref_steps": 10084
+    },
+    {
+      "name": "fib20",
+      "uplc": "examples/fib20.uplc",
+      "flat": "examples/fib20.flat",
+      "flat_bytes": 63,
+      "img_bytes": 292,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 6765
+      },
+      "ref_steps": 1482
+    },
+    {
+      "name": "fib36",
+      "uplc": "examples/fib36.uplc",
+      "flat": "examples/fib36.flat",
+      "flat_bytes": 63,
+      "img_bytes": 292,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 14930352
+      },
+      "ref_steps": 2618
+    },
+    {
+      "name": "gcd",
+      "uplc": "examples/gcd.uplc",
+      "flat": "examples/gcd.flat",
+      "flat_bytes": 53,
+      "img_bytes": 256,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 6
+      },
+      "ref_steps": 231
+    },
+    {
+      "name": "higher_order",
+      "uplc": "examples/higher_order.uplc",
+      "flat": "examples/higher_order.flat",
+      "flat_bytes": 27,
+      "img_bytes": 132,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 16
+      },
+      "ref_steps": 53
+    },
+    {
+      "name": "list_pair_ops",
+      "uplc": "examples/list_pair_ops.uplc",
+      "flat": "examples/list_pair_ops.flat",
+      "flat_bytes": 82,
+      "img_bytes": 394,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 42
+      },
+      "ref_steps": 147
+    },
+    {
+      "name": "plutus_data_ops",
+      "uplc": "examples/plutus_data_ops.uplc",
+      "flat": "examples/plutus_data_ops.flat",
+      "flat_bytes": 73,
+      "img_bytes": 296,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 51
+      },
+      "ref_steps": 115
+    },
+    {
+      "name": "signed_divmod",
+      "uplc": "examples/signed_divmod.uplc",
+      "flat": "examples/signed_divmod.flat",
+      "flat_bytes": 101,
+      "img_bytes": 420,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": -282132
+      },
+      "ref_steps": 160
+    },
+    {
+      "name": "sum_to_100",
+      "uplc": "examples/sum_to_100.uplc",
+      "flat": "examples/sum_to_100.flat",
+      "flat_bytes": 59,
+      "img_bytes": 272,
+      "expected": {
+        "status": "ok",
+        "type": "integer",
+        "value": 5050
+      },
+      "ref_steps": 6657
+    },
+    {
+      "name": "vesting_accept",
+      "uplc": "examples/vesting_accept.uplc",
+      "flat": "examples/vesting_accept.flat",
+      "flat_bytes": 107,
+      "img_bytes": 252,
+      "expected": {
+        "status": "ok",
+        "type": "unit",
+        "value": null
+      },
+      "ref_steps": 72
+    },
+    {
+      "name": "vesting_reject_deadline",
+      "uplc": "examples/vesting_reject_deadline.uplc",
+      "flat": "examples/vesting_reject_deadline.flat",
+      "flat_bytes": 107,
+      "img_bytes": 252,
+      "expected": {
+        "status": "error",
+        "code": "eval",
+        "message": "explicit (error)"
+      },
+      "ref_steps": 0
+    },
+    {
+      "name": "vesting_reject_signer",
+      "uplc": "examples/vesting_reject_signer.uplc",
+      "flat": "examples/vesting_reject_signer.flat",
+      "flat_bytes": 107,
+      "img_bytes": 252,
+      "expected": {
+        "status": "error",
+        "code": "eval",
+        "message": "explicit (error)"
+      },
+      "ref_steps": 0
+    }
+  ],
+  "contracts": [
+    {
+      "name": "fib_fn",
+      "uplc": "examples/fib_fn.uplc",
+      "flat": "examples/fib_fn.flat",
+      "cases": [
+        {
+          "case": "fib_0",
+          "args": [
+            {
+              "type": "int",
+              "value": 0
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 0
+          },
+          "ref_steps": 67
+        },
+        {
+          "case": "fib_1",
+          "args": [
+            {
+              "type": "int",
+              "value": 1
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 1
+          },
+          "ref_steps": 138
+        },
+        {
+          "case": "fib_10",
+          "args": [
+            {
+              "type": "int",
+              "value": 10
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 55
+          },
+          "ref_steps": 777
+        },
+        {
+          "case": "fib_20",
+          "args": [
+            {
+              "type": "int",
+              "value": 20
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 6765
+          },
+          "ref_steps": 1487
+        },
+        {
+          "case": "fib_36",
+          "args": [
+            {
+              "type": "int",
+              "value": 36
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 14930352
+          },
+          "ref_steps": 2623
+        }
+      ]
+    },
+    {
+      "name": "factorial_fn",
+      "uplc": "examples/factorial_fn.uplc",
+      "flat": "examples/factorial_fn.flat",
+      "cases": [
+        {
+          "case": "fact_0",
+          "args": [
+            {
+              "type": "int",
+              "value": 0
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 1
+          },
+          "ref_steps": 62
+        },
+        {
+          "case": "fact_1",
+          "args": [
+            {
+              "type": "int",
+              "value": 1
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 1
+          },
+          "ref_steps": 62
+        },
+        {
+          "case": "fact_6",
+          "args": [
+            {
+              "type": "int",
+              "value": 6
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 720
+          },
+          "ref_steps": 392
+        },
+        {
+          "case": "fact_12",
+          "args": [
+            {
+              "type": "int",
+              "value": 12
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 479001600
+          },
+          "ref_steps": 788
+        }
+      ]
+    },
+    {
+      "name": "gcd_fn",
+      "uplc": "examples/gcd_fn.uplc",
+      "flat": "examples/gcd_fn.flat",
+      "cases": [
+        {
+          "case": "gcd_48_18",
+          "args": [
+            {
+              "type": "int",
+              "value": 48
+            },
+            {
+              "type": "int",
+              "value": 18
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 6
+          },
+          "ref_steps": 241
+        },
+        {
+          "case": "gcd_1071_462",
+          "args": [
+            {
+              "type": "int",
+              "value": 1071
+            },
+            {
+              "type": "int",
+              "value": 462
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 21
+          },
+          "ref_steps": 241
+        },
+        {
+          "case": "gcd_17_13",
+          "args": [
+            {
+              "type": "int",
+              "value": 17
+            },
+            {
+              "type": "int",
+              "value": 13
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 1
+          },
+          "ref_steps": 241
+        }
+      ]
+    },
+    {
+      "name": "sum_to_fn",
+      "uplc": "examples/sum_to_fn.uplc",
+      "flat": "examples/sum_to_fn.flat",
+      "cases": [
+        {
+          "case": "sum_0",
+          "args": [
+            {
+              "type": "int",
+              "value": 0
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 0
+          },
+          "ref_steps": 62
+        },
+        {
+          "case": "sum_10",
+          "args": [
+            {
+              "type": "int",
+              "value": 10
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 55
+          },
+          "ref_steps": 722
+        },
+        {
+          "case": "sum_100",
+          "args": [
+            {
+              "type": "int",
+              "value": 100
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "integer",
+            "value": 5050
+          },
+          "ref_steps": 6662
+        }
+      ]
+    },
+    {
+      "name": "vesting_validator",
+      "uplc": "examples/vesting_validator.uplc",
+      "flat": "examples/vesting_validator.flat",
+      "cases": [
+        {
+          "case": "vesting_accept",
+          "args": [
+            {
+              "type": "bs",
+              "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "int",
+              "value": 1700000000
+            },
+            {
+              "type": "bs",
+              "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "int",
+              "value": 1700000500
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "unit",
+            "value": null
+          },
+          "ref_steps": 72
+        },
+        {
+          "case": "vesting_accept_exact_deadline",
+          "args": [
+            {
+              "type": "bs",
+              "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "int",
+              "value": 1700000000
+            },
+            {
+              "type": "bs",
+              "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "int",
+              "value": 1700000000
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "unit",
+            "value": null
+          },
+          "ref_steps": 72
+        },
+        {
+          "case": "vesting_reject_bad_signer",
+          "args": [
+            {
+              "type": "bs",
+              "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "int",
+              "value": 1700000000
+            },
+            {
+              "type": "bs",
+              "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            {
+              "type": "int",
+              "value": 1700000500
+            }
+          ],
+          "expected": {
+            "status": "error",
+            "code": "eval",
+            "message": "explicit (error)"
+          },
+          "ref_steps": 0
+        },
+        {
+          "case": "vesting_reject_early_deadline",
+          "args": [
+            {
+              "type": "bs",
+              "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "int",
+              "value": 1700000000
+            },
+            {
+              "type": "bs",
+              "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "int",
+              "value": 1699999999
+            }
+          ],
+          "expected": {
+            "status": "error",
+            "code": "eval",
+            "message": "explicit (error)"
+          },
+          "ref_steps": 0
+        }
+      ]
+    },
+    {
+      "name": "escrow_validator",
+      "uplc": "examples/escrow_validator.uplc",
+      "flat": "examples/escrow_validator.flat",
+      "cases": [
+        {
+          "case": "escrow_accept_pay",
+          "args": [
+            {
+              "type": "bs",
+              "value": "11111111111111111111111111111111111111111111111111111111"
+            },
+            {
+              "type": "bs",
+              "value": "22222222222222222222222222222222222222222222222222222222"
+            },
+            {
+              "type": "int",
+              "value": 5000000
+            },
+            {
+              "type": "bs",
+              "value": "11111111111111111111111111111111111111111111111111111111"
+            },
+            {
+              "type": "int",
+              "value": 5000000
+            },
+            {
+              "type": "int",
+              "value": 0
+            },
+            {
+              "type": "int",
+              "value": 1700001000
+            },
+            {
+              "type": "int",
+              "value": 1700000500
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "unit",
+            "value": null
+          },
+          "ref_steps": 117
+        },
+        {
+          "case": "escrow_reject_underpaid",
+          "args": [
+            {
+              "type": "bs",
+              "value": "11111111111111111111111111111111111111111111111111111111"
+            },
+            {
+              "type": "bs",
+              "value": "22222222222222222222222222222222222222222222222222222222"
+            },
+            {
+              "type": "int",
+              "value": 5000000
+            },
+            {
+              "type": "bs",
+              "value": "11111111111111111111111111111111111111111111111111111111"
+            },
+            {
+              "type": "int",
+              "value": 4999999
+            },
+            {
+              "type": "int",
+              "value": 0
+            },
+            {
+              "type": "int",
+              "value": 1700001000
+            },
+            {
+              "type": "int",
+              "value": 1700000500
+            }
+          ],
+          "expected": {
+            "status": "error",
+            "code": "eval",
+            "message": "explicit (error)"
+          },
+          "ref_steps": 0
+        },
+        {
+          "case": "escrow_accept_refund",
+          "args": [
+            {
+              "type": "bs",
+              "value": "11111111111111111111111111111111111111111111111111111111"
+            },
+            {
+              "type": "bs",
+              "value": "22222222222222222222222222222222222222222222222222222222"
+            },
+            {
+              "type": "int",
+              "value": 5000000
+            },
+            {
+              "type": "bs",
+              "value": "22222222222222222222222222222222222222222222222222222222"
+            },
+            {
+              "type": "int",
+              "value": 0
+            },
+            {
+              "type": "int",
+              "value": 1
+            },
+            {
+              "type": "int",
+              "value": 1700001000
+            },
+            {
+              "type": "int",
+              "value": 1700002000
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "unit",
+            "value": null
+          },
+          "ref_steps": 142
+        },
+        {
+          "case": "escrow_reject_early_refund",
+          "args": [
+            {
+              "type": "bs",
+              "value": "11111111111111111111111111111111111111111111111111111111"
+            },
+            {
+              "type": "bs",
+              "value": "22222222222222222222222222222222222222222222222222222222"
+            },
+            {
+              "type": "int",
+              "value": 5000000
+            },
+            {
+              "type": "bs",
+              "value": "22222222222222222222222222222222222222222222222222222222"
+            },
+            {
+              "type": "int",
+              "value": 0
+            },
+            {
+              "type": "int",
+              "value": 1
+            },
+            {
+              "type": "int",
+              "value": 1700001000
+            },
+            {
+              "type": "int",
+              "value": 1700000500
+            }
+          ],
+          "expected": {
+            "status": "error",
+            "code": "eval",
+            "message": "explicit (error)"
+          },
+          "ref_steps": 0
+        }
+      ]
+    },
+    {
+      "name": "hashlock_sha256_validator",
+      "uplc": "examples/hashlock_sha256_validator.uplc",
+      "flat": "examples/hashlock_sha256_validator.flat",
+      "cases": [
+        {
+          "case": "hashlock_sha256_accept",
+          "args": [
+            {
+              "type": "bs",
+              "value": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            },
+            {
+              "type": "bs",
+              "value": "616263"
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "unit",
+            "value": null
+          },
+          "ref_steps": 41
+        },
+        {
+          "case": "hashlock_sha256_reject",
+          "args": [
+            {
+              "type": "bs",
+              "value": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            },
+            {
+              "type": "bs",
+              "value": "616264"
+            }
+          ],
+          "expected": {
+            "status": "error",
+            "code": "eval",
+            "message": "explicit (error)"
+          },
+          "ref_steps": 0
+        }
+      ]
+    },
+    {
+      "name": "hashlock_blake2b_validator",
+      "uplc": "examples/hashlock_blake2b_validator.uplc",
+      "flat": "examples/hashlock_blake2b_validator.flat",
+      "cases": [
+        {
+          "case": "hashlock_blake2b_accept",
+          "args": [
+            {
+              "type": "bs",
+              "value": "bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319"
+            },
+            {
+              "type": "bs",
+              "value": "616263"
+            }
+          ],
+          "expected": {
+            "status": "ok",
+            "type": "unit",
+            "value": null
+          },
+          "ref_steps": 41
+        },
+        {
+          "case": "hashlock_blake2b_reject",
+          "args": [
+            {
+              "type": "bs",
+              "value": "bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319"
+            },
+            {
+              "type": "bs",
+              "value": "616264"
+            }
+          ],
+          "expected": {
+            "status": "error",
+            "code": "eval",
+            "message": "explicit (error)"
+          },
+          "ref_steps": 0
+        }
+      ]
+    }
+  ]
+}

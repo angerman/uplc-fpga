@@ -1,0 +1,13 @@
+# TinyFPGA BX (Lattice iCE40LP8K-CM81) Pin Constraints
+# Reference: https://github.com/tinyfpga/TinyFPGA-BX/blob/master/board/pins.pcf
+
+# 16 MHz MEMS oscillator
+set_io CLK    B2
+
+# Onboard User LED (active high)
+set_io LED    B3
+
+# Direct Full-Speed USB (12 Mbps) pins
+set_io USB_P  B4
+set_io USB_N  A4
+set_io USB_PU A3

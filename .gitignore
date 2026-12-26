@@ -1,0 +1,17 @@
+# Build outputs & tool caches
+build/
+target/
+obj_dir/
+*.vcd
+*.fst
+*.asc
+*.json
+!tests/golden/manifest.json
+*.bin
+*.rpt
+*.tim
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+.worktrees/
