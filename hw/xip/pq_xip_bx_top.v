@@ -22,7 +22,7 @@ module pq_xip_bx_top (
     wire [7:0]  load_wr_data, arg_wr_data, res_rd_data, res_status, res_val_type;
     wire [31:0] res_steps;
     wire [63:0] res_val_i64;
-    wire        stream_wr_en;
+    wire        stream_wr_en, stream_last, stream_ready;
     wire [7:0]  stream_wr_data, stream_flags, stream_builtin_id;
 
     // CAP_ARGS (bit1) | CAP_BYTESTRING (bit3) | CAP_SHA2_256 (bit4) |
@@ -50,6 +50,7 @@ module pq_xip_bx_top (
         .res_peak_stack(res_peak_stack),
         .res_rd_addr(res_rd_addr), .res_rd_data(res_rd_data),
         .stream_wr_en(stream_wr_en), .stream_wr_data(stream_wr_data),
+        .stream_last(stream_last), .stream_ready(stream_ready),
         .stream_flags(stream_flags), .stream_builtin_id(stream_builtin_id)
     );
 
@@ -67,6 +68,6 @@ module pq_xip_bx_top (
         .res_rd_addr(res_rd_addr), .res_rd_data(res_rd_data),
         .spi_ss(SPI_SS), .spi_sck(SPI_SCK), .spi_mosi(SPI_IO0), .spi_miso(SPI_IO1),
         .stream_valid(stream_wr_en), .stream_byte(stream_wr_data),
-        .stream_last(stream_flags[1]), .stream_ready()
+        .stream_last(stream_last), .stream_ready(stream_ready)
     );
 endmodule

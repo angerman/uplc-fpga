@@ -1,5 +1,6 @@
 // Shared mailbox at 0..1023. Streams use valid/ready with last on the final
-// byte. Reading after the last transfer returns 256 until the next request.
+// byte. A one-cycle last without valid signals an empty FINAL, even while
+// firmware is computing. The next and subsequent stream reads return 256.
 module crypto_xip_coproc #(
     parameter [23:0] FLASH_BASE_ADDR = 24'h050000
 ) (
@@ -104,7 +105,7 @@ module crypto_xip_coproc #(
         end
     end
     reg eof;
-    assign stream_ready = io && port==2 && !wr && !eof;
+    assign stream_ready = !reset_cpu && io && port==2 && !wr && !eof;
     reg [31:0] io_data;
     reg io_ready;
     always @* begin
@@ -131,6 +132,7 @@ module crypto_xip_coproc #(
         resp_done <= 0;
         if (rst) begin
             busy <= 0;
+            eof <= 0;
             resp_status <= 0;
             resp_bool <= 0;
             resp_out_len <= 0;
@@ -142,7 +144,7 @@ module crypto_xip_coproc #(
                 length <= req_arg_len;
             end
         end else begin
-            if (stream_ready && stream_valid && stream_last) eof <= 1;
+            if (stream_last && (!stream_valid || stream_ready)) eof <= 1;
             if (fault || (commit && port==1)) begin
                 resp_status <= fault ? 8'd1 : wdata[7:0];
                 resp_bool <= !fault && wdata[8];
