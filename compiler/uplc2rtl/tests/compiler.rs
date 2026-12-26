@@ -111,10 +111,20 @@ fn xip_is_opt_in() {
             format!("UNSUPPORTED_BUILTIN({name}, tag={tag})")
         );
         opts.enable_xip = true;
+        if matches!(tag, 68..=70 | 224..=228) {
+            let err = compile_source(&text, &opts).unwrap_err();
+            assert!(matches!(err, CompileError::UnsupportedBuiltin { .. }));
+            assert_eq!(
+                err.to_string(),
+                format!("UNSUPPORTED_BUILTIN({name}, tag={tag})")
+            );
+            continue;
+        }
         let rtl = compile_source(&text, &opts).unwrap();
         assert!(rtl.core.contains("crypto_xip_coproc #("));
         assert!(rtl.core.contains(&format!("xip_id = 8'd{tag};")));
         assert!(rtl.top.contains("SPI_IO1"));
+        assert!(rtl.manifest.contains("\"caps\": 266,")); // args, bytes, XIP
         assert!(!rtl.core.contains("keccak_core"));
     }
 }
@@ -126,5 +136,22 @@ fn direct_z_variants() {
         let rtl = compile_source(source, &Options::default()).unwrap();
         assert_eq!(rtl.result, Some(Ty::Int64));
         assert_eq!(rtl.used.into_iter().collect::<Vec<_>>(), [1, 7, 26]);
+    }
+}
+
+#[test]
+fn reject_bigint_parameter() {
+    let src = "(program 1.0.0 (lam b (lam x [(force (builtin ifThenElse)) b x (con integer 9223372036854775808)])))";
+    assert!(matches!(compile_source(src, &Options::default()),
+        Err(CompileError::UnsupportedConstruct(s)) if s.contains("BigInt") && s.contains("parameter")));
+}
+
+#[test]
+fn bytestring_parameter_widths() {
+    for n in [0, 1, 32, 33, 64, 65, 255, 256] {
+        let src = format!("(program 1.0.0 (lam b (lam x [(force (builtin ifThenElse)) b x (con bytestring #{})])))", "ab".repeat(n));
+        let rtl = compile_source(src, &Options::default()).unwrap();
+        assert_eq!(rtl.params, [Ty::Bool, Ty::ByteString(n)]);
+        assert_eq!(rtl.result, Some(Ty::ByteString(n)));
     }
 }

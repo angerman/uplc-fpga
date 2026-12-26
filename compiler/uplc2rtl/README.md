@@ -28,11 +28,11 @@ fn build() -> Result<()> {
 
 ## Hardware domain
 
-* Leading lambdas specify typed CMD_EXEC arguments in source order. Send the exact envelope in [the protocol](../../docs/PROTOCOL.md). An empty payload or a two-byte zero header runs a closed program. A bad count, type, flag, address, length or Boolean reports status 7.
+* Leading lambdas specify CMD_EXEC arguments in source order. Only Int64, Bool, Unit and ByteString (up to 256 bytes) have wire encodings. Send the exact envelope in [the protocol](../../docs/PROTOCOL.md). An empty payload or a two-byte zero header runs a closed program. A bad count, type, flag, address, length or Boolean reports status 7.
 * Static beta reduction and constructor cases use call-by-value semantics. Delays are forced on the selected path. A single saturated tail loop becomes simultaneous register updates. Nested loops, effectful initializers, non-tail recursion, escaping functions and ambiguous types fail at compile time.
-* Scalar arithmetic uses checked signed 64-bit operations. Overflow reports evaluation failure. A literal outside that range selects 512-bit signed arithmetic through the shared limb ALU. BigInt results use 64 little-endian bytes. The compiler does not dynamically widen loops. Multiplication uses shift-add. Division distinguishes floor and truncation, including for negative divisors.
-* Dynamic byte strings are bounded. Equality operands default to 32 bytes and hash or mailbox inputs to 128 bytes. Use the inferred bounds in the manifest. Hashing honors backpressure. The synchronous result port reads one byte per address cycle.
-* The frontend reads lists, pairs, strings and Plutus Data. The hardware subset rejects unsupported constants and builtins. XIP emits a mailbox request and propagates device errors. Large post-quantum signatures that require CMD_STREAM are outside this compiler's argument path.
+* Scalar arithmetic uses checked signed 64-bit operations. Overflow reports evaluation failure. A literal outside that range selects 512-bit signed arithmetic through the shared limb ALU. BigInt results use 64 little-endian bytes. Integer register widths are fixed. Multiplication uses shift-add. Division distinguishes floor and truncation, including for negative divisors.
+* Dynamic byte strings are bounded. Equality operands default to 32 bytes and hash or mailbox inputs to 128 bytes. Loop registers and muxes widen at compile time to fit all incoming values. Use the inferred bounds in the manifest. Hashing honors backpressure. The synchronous result port reads one byte per address cycle.
+* The frontend reads lists, pairs, strings and Plutus Data. The hardware subset rejects unsupported constants and builtins. XIP emits a mailbox request and propagates device errors. Even with `--enable-xip`, the compiler rejects Fp12 operations (68–70) and streaming PQ verifiers (224–228).
 * The frontend limits nesting to 128 levels. Input files are raw Flat or UTF-8 UPLC 1.0.0 or 1.1.0.
 
 ## Verification

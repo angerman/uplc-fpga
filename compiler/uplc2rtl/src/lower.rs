@@ -9,6 +9,13 @@ use std::{collections::BTreeSet, rc::Rc};
 
 pub type UsedBuiltins = BTreeSet<u8>;
 pub type Id = usize;
+
+// Only single-mailbox calls fit the fixed engine. Fp12 (68..=70) needs
+// 576 bytes and the PQ verifiers (224..=228) require a stream.
+pub fn mailbox_builtin(tag: u8) -> bool {
+    matches!(tag, 19 | 21 | 52..=67 | 71 | 86)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ty {
     Int64,
@@ -65,6 +72,36 @@ pub struct Circuit {
     pub constr_case: bool,
 }
 impl Circuit {
+    // Propagate bounds along every copy, including cycles through registers
+    // and muxes. Only destinations widen. A literal or device keeps its
+    // intrinsic width, and each change selects a larger existing bound.
+    fn widen_copies(&mut self) {
+        let mut copies = self.regs.clone();
+        for (_, effect) in &self.effects {
+            if let Action::Recur(args) = effect {
+                copies.extend(self.regs.iter().zip(args).map(|(&(r, _), &i)| (r, i)));
+            }
+        }
+        for (id, node) in self.nodes.iter().enumerate() {
+            if let Node::Mux(_, a, b) = *node {
+                copies.extend([(id, a), (id, b)]);
+            }
+        }
+        loop {
+            let mut changed = false;
+            for &(dst, src) in &copies {
+                if let (Ty::ByteString(cap), Ty::ByteString(n)) = (self.ty(dst), self.ty(src)) {
+                    if n > cap {
+                        self.types[dst] = Some(Ty::ByteString(*n));
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+    }
     pub fn ty(&self, id: Id) -> &Ty {
         self.types[id].as_ref().expect("typed IR")
     }
@@ -76,14 +113,17 @@ impl Circuit {
     }
     fn require(&mut self, id: Id, t: Ty) -> Result<()> {
         let slot = &mut self.types[id];
-        match slot {
-            None => *slot = Some(t),
-            Some(old)
-                if old == &t || matches!((&*old, &t), (Ty::ByteString(_), Ty::ByteString(_))) =>
-            {
-                ()
+        match (slot, &t) {
+            (slot @ None, _) => *slot = Some(t),
+            (Some(Ty::ByteString(old)), Ty::ByteString(n)) => {
+                // Multiple reads can impose different bounds. Preserve the
+                // fixed sizes of literals and device results.
+                if matches!(self.nodes[id], Node::Param | Node::Reg) {
+                    *old = (*old).max(*n);
+                }
             }
-            Some(old) => {
+            (Some(old), _) if *old == t => (),
+            (Some(old), _) => {
                 return Err(unsupported(format!(
                     "expected {t:?}, found {old:?} at signal {id}"
                 )))
@@ -161,6 +201,17 @@ pub fn lower(mut term: &Term, xip: bool) -> Result<Circuit> {
     }
     if b.c.types.iter().any(Option::is_none) {
         return Err(unsupported("cannot infer a unique hardware type"));
+    }
+    b.c.widen_copies();
+    for &id in &b.c.params {
+        match b.c.ty(id) {
+            Ty::Int64 | Ty::Bool | Ty::Unit | Ty::ByteString(0..=256) => (),
+            ty => {
+                return Err(unsupported(format!(
+                    "unsupported CMD_EXEC parameter {id}: {ty:?}"
+                )))
+            }
+        }
     }
     Ok(b.c)
 }
@@ -335,9 +386,6 @@ impl Builder {
                     .ok_or_else(|| unsupported("ambiguous mux type"))?;
                 self.c.require(x, ty.clone())?;
                 self.c.require(y, ty.clone())?;
-                if self.c.ty(x) != self.c.ty(y) {
-                    return Err(unsupported("mux arms with different widths"));
-                }
                 Ok(Value::Wire(self.c.signal(Node::Mux(c, x, y), Some(ty))))
             }
             (
@@ -357,16 +405,26 @@ impl Builder {
         if !tail {
             return Err(unsupported("non-tail recursion or loop in value position"));
         }
-        let is_z = matches!(callee, Value::Z);
+        // Z f is evaluated before the first operand. In particular a strict
+        // effect in f must precede even an operand that always fails.
+        let (function, operands) = if matches!(callee, Value::Z) {
+            match self.eval(args[0], env, false)? {
+                Value::Dead => return Ok(Value::Dead),
+                Value::Lambda(body, capture) => (Some((body, capture)), &args[1..]),
+                _ => return Err(unsupported("Z requires a lambda")),
+            }
+        } else {
+            (None, args)
+        };
         let mut ids = vec![];
-        for arg in &args[is_z as usize..] {
+        for arg in operands {
             let v = self.eval(arg, env, false)?;
             if matches!(v, Value::Dead) {
                 return Ok(v);
             }
             ids.push(v.id()?)
         }
-        if !is_z {
+        let Some((mut body, capture)) = function else {
             if ids.len() != self.c.regs.len() {
                 return Err(unsupported("unsaturated recursive call"));
             }
@@ -377,13 +435,10 @@ impl Builder {
                     .ok_or_else(|| unsupported("ambiguous recurrence"))?;
                 self.c.require(r, t.clone())?;
                 self.c.require(i, t)?;
-                if self.c.ty(i) != self.c.ty(r) {
-                    return Err(unsupported("changing loop register width"));
-                }
             }
             self.effect(Action::Recur(ids));
             return Ok(Value::Dead);
-        }
+        };
         if !self.c.regs.is_empty()
             || !self.guard.is_empty()
             || !self.c.effects.is_empty()
@@ -391,9 +446,6 @@ impl Builder {
         {
             return Err(unsupported("nested loop or effectful initializer"));
         }
-        let Value::Lambda(mut body, capture) = self.eval(args[0], env, false)? else {
-            return Err(unsupported("Z requires a lambda"));
-        };
         let mut locals = (*capture).clone();
         locals.push(Value::SelfCall);
         for i in ids {
@@ -415,14 +467,14 @@ impl Builder {
         env: &Env<'a>,
     ) -> Result<Value<'a>> {
         use Ty::*;
-        let xip = matches!(tag,19|21|52..=71|86|224..=228);
+        let xip = mailbox_builtin(tag);
         if xip && !self.xip {
             return Err(unwired(tag.into()));
         }
         let arity = match tag {
-            0..=9 | 15 | 27 | 54 | 56 | 57 | 60 | 61 | 63 | 64 | 67..=70 => 2,
+            0..=9 | 15 | 27 | 54 | 56 | 57 | 60 | 61 | 63 | 64 | 67 => 2,
             13 | 18..=20 | 55 | 58 | 59 | 62 | 65 | 66 | 71 | 72 | 86 => 1,
-            21 | 26 | 52 | 53 | 224..=228 => 3,
+            21 | 26 | 52 | 53 => 3,
             _ => return Err(unwired(tag.into())),
         };
         if args.len() != arity || forces != usize::from(matches!(tag, 26 | 27)) {
@@ -473,7 +525,6 @@ impl Builder {
             86 => ByteString(20),
             54..=56 | 58..=60 => ByteString(48),
             61..=63 | 65..=67 => ByteString(96),
-            68 | 69 => ByteString(256),
             _ => Bool,
         };
         let id = self.c.signal(Node::Op(tag, ids), Some(t));

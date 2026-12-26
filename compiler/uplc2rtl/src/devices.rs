@@ -37,7 +37,8 @@ pub fn emit(c: &Circuit, s: &mut String, files: &mut BTreeSet<&'static str>) -> 
             3..=6 => "divider",
             18 => "sha",
             20 | 72 => "blake",
-            _ => "xip",
+            t if mailbox_builtin(*t) => "xip",
+            _ => return Err(crate::ast::unwired((*tag).into())),
         };
         groups.entry(group).or_default().push(Call {
             id,

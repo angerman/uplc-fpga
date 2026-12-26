@@ -21,6 +21,12 @@ impl<'a> Cbor<'a> {
         self.0 = b;
         Ok(a)
     }
+    fn chunk(&mut self, size: u64) -> Result<&'a [u8]> {
+        if size > 64 {
+            return Err(bad("Plutus CBOR byte string chunk exceeds 64 bytes"));
+        }
+        self.take(size as usize)
+    }
     fn head(&mut self) -> Result<(u8, Option<u64>)> {
         let h = self.take(1)?[0];
         Ok((
@@ -63,14 +69,14 @@ impl<'a> Cbor<'a> {
             }
             2 => {
                 if let Some(size) = n {
-                    Data::B(self.take(size as usize)?.to_vec())
+                    Data::B(self.chunk(size)?.to_vec())
                 } else {
                     let mut buf = vec![];
                     while self.more(None, 0) {
                         let (2, Some(len)) = self.head()? else {
                             return Err(invalid());
                         };
-                        buf.extend(self.take(len as usize)?)
+                        buf.extend(self.chunk(len)?)
                     }
                     Data::B(buf)
                 }
@@ -126,5 +132,34 @@ impl<'a> Cbor<'a> {
             },
             _ => return Err(invalid()),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plutus_chunk_limit() {
+        for prefix in [vec![], vec![0xc2], vec![0xc3]] {
+            let check = |chunks: &[usize], indefinite: bool| {
+                let mut bytes = prefix.clone();
+                if indefinite {
+                    bytes.push(0x5f);
+                }
+                for &n in chunks {
+                    bytes.extend([0x58, n as u8]);
+                    bytes.extend(vec![42; n]);
+                }
+                if indefinite {
+                    bytes.push(0xff);
+                }
+                decode(&bytes)
+            };
+            assert!(check(&[64], false).is_ok());
+            assert!(check(&[65], false).is_err());
+            assert!(check(&[65], true).is_err());
+            assert!(check(&[64, 1], true).is_ok());
+        }
     }
 }
