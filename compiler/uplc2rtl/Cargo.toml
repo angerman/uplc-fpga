@@ -1,0 +1,9 @@
+[package]
+name = "uplc2rtl"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Specialize UPLC programs into TinyFPGA BX engines"
+
+[profile.dev]
+debug = 0
