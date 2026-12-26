@@ -3,6 +3,9 @@
 Run from the project root via
 timeout 180 nix develop -c python3 fw/crypto_xip/tests/classical.py
 
+Add --rtl after build.sh and hw/xip/sim.sh to check the compact ECDSA
+boundary cases through the firmware mailbox and Verilator as well.
+
 classical.vec uses RFC 8032 test 1, the k256 0.13.4 ECDSA recovery-ID 0
 fixture (SHA-256 of "example message"), and BIP-340 test vector 0. Each
 valid signature is followed by the same input with its final bit flipped.
@@ -102,12 +105,15 @@ def unpack(s):
 
 
 valid = {}
+ecdsa_vectors = {}
 for line in (FW / "classical.vec").read_text().splitlines():
     tag, pkt, _, status, expected, _ = line.split()
     tag = int(tag)
     args = unpack(pkt)
     result = verify(tag, *args)
     assert (int(result < 0), int(result == 1)) == (int(status), int(expected)), line
+    if tag == 52:
+        ecdsa_vectors[args[2]] = line
     if expected == "1":
         valid[tag] = args
 
@@ -139,4 +145,11 @@ pk, msg, sig = valid[53]
 assert verify(53, pk, msg, sig[:32] + n.to_bytes(32, "big")) == 0
 assert verify(53, pk, msg, bytes([255])*32 + sig[32:]) == 0
 assert verify(53, bytes([255])*32, msg, sig) == -1
-print("Classical signatures passed native vector and encoding checks")
+zero = ecdsa_vectors[bytes(64)]
+bad_r = ecdsa_vectors[n.to_bytes(32, "big") + (1).to_bytes(32, "big")]
+assert zero.split()[3:5] == ["0", "0"]
+assert bad_r.split()[3:5] == ["1", "0"]
+print("Classical signatures passed native vector and encoding checks", flush=True)
+if sys.argv[1:] == ["--rtl"]:
+    subprocess.run(["build/obj/Vsim"], cwd=FW.parents[1] / "hw/xip",
+                   input=f"{zero}\n{bad_r}\n", text=True, check=True, timeout=600)
