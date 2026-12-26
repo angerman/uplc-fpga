@@ -30,7 +30,7 @@ timeout 60 vvp build/fixed
 run shell 420 verilator --cc --exe --build -j 3 --top-module bx_shell_core \
     --Mdir build/shell "-GDESIGN_ID=64'h43454b2d42580000" "-GBUILD_TAG=64'h5445535420202020" \
     "-GBRAM_KB=16'd15" "-GLUT_EST=16'd4660" "-GMAX_PROG_BYTES=16'd4096" \
-    -GCAPS=267 -GLED_TICK_CYCLES=4 bx_shell_core.v proto_framer.v led_status.v \
+    -GFRAME_TIMEOUT_CYCLES=256 -GCAPS=267 -GLED_TICK_CYCLES=4 bx_shell_core.v proto_framer.v led_status.v \
     "$PWD/sim/sim_shell_tb.cpp"
 timeout 60 build/shell/Vbx_shell_core
 
@@ -48,7 +48,7 @@ run yosys 420 yosys -p \
 run pnr 600 nextpnr-ice40 --lp8k --package cm81 --pcf pins.pcf --pre-pack clocks.py \
     --json build/top.json --asc build/top.asc --report build/timing.json
 grep -E '^Warning:|warnings, [0-9]+ errors' build/pnr.log || true
-run icepack 90 icepack build/top.asc build/top.bin
+run icepack 90 icepack -s build/top.asc build/top.bin
 run icetime 180 icetime -d lp8k -mtr build/top.rpt -c 16 build/top.asc
 cat build/icetime.log
 timeout 60 python3 - <<'PY'

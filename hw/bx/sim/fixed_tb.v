@@ -9,7 +9,7 @@ module fixed_tb;
     bx_shell_core dut (
         .clk(clk), .rst(rst), .rx_valid(valid), .rx_data(data), .rx_ready(ready),
         .tx_valid(tx_valid), .tx_data(tx_data), .tx_ready(1'b1),
-        .load_wr_en(load), .stream_wr_en(stream), .load_overflow(1'b0),
+        .load_wr_en(load), .stream_wr_en(stream), .stream_ready(1'b1), .load_overflow(1'b0),
         .exec_busy(1'b0), .exec_done(1'b0), .res_status(8'b0),
         .res_val_type(8'b0), .res_val_i64(64'b0), .res_val_len(16'b0),
         .res_steps(32'b0), .res_peak_heap(16'b0), .res_peak_stack(16'b0),

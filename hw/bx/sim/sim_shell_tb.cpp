@@ -60,6 +60,7 @@ static int load_wr_count = 0, arg_wr_count = 0, stream_wr_count = 0,
            eng_reset_seen = 0;
 static int exec_start_seen = 0, last_arg_len = -1;
 static uint8_t last_stream_flags = 0, last_stream_id = 0;
+static int last_count = 0;
 static bool overflow_seen = false;
 static std::vector<uint8_t> txbuf;
 static std::vector<uint8_t> led_hist;
@@ -113,15 +114,20 @@ static bool step() { // one clk cycle; returns rx handshake accepted this cycle
       arg_mem[dut->arg_wr_addr] = dut->arg_wr_data;
     arg_wr_count++;
   }
-  if (dut->stream_wr_en) {
+  if (dut->stream_last && !dut->stream_wr_en)
+    std::abort();
+  if (dut->stream_wr_en && dut->stream_ready) {
+    last_count += dut->stream_last;
     if (stream_wr_count < (int)stream_mem.size())
       stream_mem[stream_wr_count] = dut->stream_wr_data;
     stream_wr_count++;
     last_stream_flags = dut->stream_flags;
     last_stream_id = dut->stream_builtin_id;
   }
-  if (dut->eng_reset)
+  if (dut->eng_reset) {
     eng_reset_seen++;
+    eng_busy = eng_done = false;
+  }
   bool start = dut->exec_start;
   if ((replayed && !dut->arg_wr_en && !start) ||
       (start && replayed != dut->exec_arg_len))
@@ -164,6 +170,8 @@ static void ticks(int n) {
 }
 static void do_reset() {
   dut->rst = 1;
+  dut->stream_ready = 1;
+  last_count = 0;
   dut->rx_valid = 0;
   dut->tx_ready = 1;
   eng_busy = eng_done = false;
@@ -284,6 +292,8 @@ int main(int argc, char **argv) {
   dut = new Vbx_shell_core;
   dut->clk = 0;
   dut->rst = 1;
+  dut->stream_ready = 1;
+  last_count = 0;
   dut->rx_valid = 0;
   dut->rx_data = 0;
   dut->tx_ready = 1;
@@ -395,6 +405,30 @@ int main(int argc, char **argv) {
           "discard embedded RESET and reject unknown cmd");
     do_reset();
   }
+  {
+    send_bytes({0x55, 0x50, 1, 1, 2});
+    bool immediate = got_error(recv_frame(50), 3);
+    ticks(300);
+    auto reset = send_recv(3, {}, false, 100);
+    auto ping = send_recv(1, {42}, false, 100);
+    check(immediate && reset.type == 0x80 && eng_reset_seen == 1 &&
+              ping.type == 0x81 && ping.payload == std::vector<uint8_t>{42},
+          "truncated oversized PING expires before RESET and PING");
+    do_reset();
+    send_bytes({0x55, 0x50, 1, 32, 0, 0x55});
+    ticks(256);
+    check(send_recv(1, {}, false, 100).type == 0x81,
+          "incomplete payload expires after 256 idle clocks");
+    do_reset();
+    for (auto b : build_frame(1, {0x55, 0x50})) {
+      send_byte(b);
+      ticks(255);
+    }
+    auto pong = recv_frame(100);
+    check(pong.type == 0x81 && pong.payload == std::vector<uint8_t>{0x55, 0x50},
+          "each accepted byte restarts the frame timeout");
+    do_reset();
+  }
   // EXEC zero args, INT64 result, exact cycles==1 (1-cycle engine)
   {
     set_result(0x00, 0x01, 42, {}, 1, 1, 0, 0);
@@ -497,30 +531,124 @@ int main(int argc, char **argv) {
     check(f.ok && f.payload.size() == 28 && rd64(f.payload, 12) == 300,
           "EXEC long cycles==300");
   }
-  // STREAM: rx_bytes == this chunk length (not cumulative); flags/id forwarded
-  // per byte
+  auto start_stream = [] {
+    do_reset();
+    set_result(0, 1, 42, {}, 1000000, 1, 0, 0);
+    send_bytes(build_frame(5, {0, 2, 1, 0xe0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0}));
+    ticks(20);
+    if (!eng_busy)
+      std::abort();
+    dut->stream_ready = 0;
+  };
+  auto result_ok = [] {
+    Frame result = recv_frame(200);
+    return result.type == 0x85 && result.payload.size() == 28 &&
+           rd64(result.payload, 4) == 42;
+  };
   {
-    auto stream_once = [&](uint16_t seq, uint8_t flags, uint8_t id,
-                           const char *data, const char *nm) {
-      std::vector<uint8_t> chunk(data, data + std::strlen(data));
+    start_stream();
+    check(got_error(send_recv(6, {0, 0, 1}), 3) &&
+              got_error(send_recv(6, {0, 0, 1, 224, 1}, true), 1),
+          "busy STREAM validates length and CRC");
+    auto rejected = [](uint8_t seq, uint8_t flags, uint8_t id = 224) {
+      return got_error(send_recv(6, {seq, 0, flags, id, 99}, false, 100), 2);
+    };
+    check(rejected(0, 0) && rejected(1, 1) && rejected(0, 5),
+          "STREAM requires FIRST, seq=0 and no reserved flags");
+    auto stream_once = [](uint16_t seq, uint8_t flags,
+                          const std::vector<uint8_t> &chunk, bool finish) {
       std::vector<uint8_t> p;
       put16(p, seq);
       p.push_back(flags);
-      p.push_back(id);
+      p.push_back(224);
       p.insert(p.end(), chunk.begin(), chunk.end());
       stream_wr_count = 0;
-      Frame f = send_recv(0x06, p);
-      bool ok =
-          got_ok4(f, seq, (uint16_t)chunk.size()) &&
-          stream_wr_count == (int)chunk.size() &&
-          std::memcmp(stream_mem.data(), chunk.data(), chunk.size()) == 0 &&
-          last_stream_flags == flags && last_stream_id == id;
-      check(ok, nm);
+      send_bytes(build_frame(6, p));
+      ticks(2);
+      bool stable = true;
+      for (size_t i = 0; i < chunk.size(); ++i) {
+        for (int stall = 0; stall < 5; ++stall) {
+          stable &= dut->stream_wr_en && dut->stream_wr_data == chunk[i] &&
+                    dut->stream_flags == flags && dut->stream_builtin_id == 224 &&
+                    dut->stream_last == ((flags & 2) && i + 1 == chunk.size()) &&
+                    txbuf.empty() && stream_wr_count == int(i);
+          step();
+        }
+        dut->stream_ready = 1;
+        step();
+        dut->stream_ready = 0;
+      }
+      if (finish) {
+        tx_stall_cycles = 20;
+        eng_done = true;
+      }
+      Frame f = recv_frame(200);
+      return stable && got_ok4(f, seq, chunk.size()) &&
+             stream_wr_count == int(chunk.size()) &&
+             std::equal(chunk.begin(), chunk.end(), stream_mem.begin()) &&
+             last_stream_flags == flags && last_stream_id == 224;
     };
-    stream_once(0x1234, 0x01, 0xE0, "streamdata",
-                "STREAM first chunk rx_bytes==chunklen flags/id");
-    stream_once(0x1235, 0x02, 0xE1, "abc",
-                "STREAM final chunk rx_bytes not cumulative");
+    std::vector<uint8_t> first(508);
+    for (unsigned i = 0; i < first.size(); ++i)
+      first[i] = i * 37;
+    check(stream_once(0, 1, first, false) && !last_count,
+          "STREAM 508 bytes stable through stalls, ACK after acceptance");
+    check(rejected(2, 0) && rejected(1, 1) && rejected(1, 2, 225),
+          "STREAM rejects sequence gap, repeated FIRST and changed builtin");
+    check(stream_once(1, 0, {1, 2}, false) && !last_count,
+          "STREAM middle chunk counts bytes independently");
+    check(stream_once(2, 2, {'a', 'b', 'c'}, true) && last_count == 1,
+          "STREAM FINAL last only on accepted final byte");
+    check(result_ok() && !stall_violations, "STREAM final ACK precedes RESULT");
+    start_stream();
+    check(got_ok4(send_recv(6, {0, 0, 3, 224}), 0, 0) && !stream_wr_count &&
+              !last_count && rejected(1, 2),
+          "empty FINAL closes stream without a write");
+    eng_done = true;
+    check(result_ok(), "RESULT after empty FINAL");
+  }
+  {
+    start_stream();
+    send_bytes(build_frame(6, {0, 0, 3, 224, 11, 12}));
+    ticks(4);
+    dut->stream_ready = 1;
+    step();
+    dut->stream_ready = 0;
+    ticks(300);
+    bool stalled = dut->stream_wr_en && dut->stream_last && txbuf.empty();
+    eng_done = true;
+    check(stalled && result_ok() && !dut->stream_wr_en && stream_wr_count == 1 &&
+              send_recv(1, {}).type == 0x81,
+          "early done aborts stalled replay, RESULT without false ACK");
+    start_stream();
+    send_bytes(build_frame(6, {0, 0, 3, 224, 11, 12}));
+    ticks(4);
+    check(got_error(send_recv(3, {}, true), 1) && dut->stream_wr_en &&
+              dut->stream_wr_data == 11 && !eng_reset_seen,
+          "bad CRC RESET cannot cancel stalled STREAM");
+    auto f = send_recv(3, {}, false, 100);
+    check(f.type == 0x80 && f.payload.empty() && eng_reset_seen == 1 &&
+              !dut->stream_wr_en && !stream_wr_count &&
+              send_recv(1, {}).type == 0x81,
+          "RESET interrupts stalled STREAM and releases receiver");
+    start_stream();
+    send_bytes(build_frame(6, {0, 0, 3, 224, 11, 12}));
+    ticks(2);
+    bool busy = got_error(send_recv(6, {1, 0, 2, 225, 55, 66}), 4);
+    dut->stream_ready = 1;
+    auto ack = recv_frame(100);
+    check(busy && got_ok4(ack, 0, 2) && stream_wr_count == 2 &&
+              stream_mem[0] == 11 && stream_mem[1] == 12 && last_count == 1 &&
+              last_stream_flags == 3 && last_stream_id == 224,
+          "overlapping payload cannot overwrite the replay RAM or metadata");
+    start_stream();
+    send_bytes(build_frame(6, {0, 0, 3, 224, 42}));
+    ticks(2);
+    eng_done = true;
+    dut->stream_ready = 1;
+    check(result_ok() && !stream_wr_count && !last_count,
+          "early done takes priority over ready on the final byte");
+    do_reset();
   }
   // TX stall: hold tx_ready=0 mid-response; tx_valid/tx_data must hold, frame
   // intact after

@@ -24,6 +24,6 @@ module bx_loopback_top (
         .res_val_type(8'd1), .res_val_i64({54'b0,size}), .res_val_len(16'b0),
         .res_steps(32'd1), .res_peak_heap(16'b0), .res_peak_stack(16'b0),
         .res_rd_addr(), .res_rd_data(8'b0), .stream_wr_en(), .stream_wr_data(),
-        .stream_flags(), .stream_builtin_id()
+        .stream_last(), .stream_ready(1'b1), .stream_flags(), .stream_builtin_id()
     );
 endmodule

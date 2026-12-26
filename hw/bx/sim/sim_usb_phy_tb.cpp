@@ -76,7 +76,12 @@ static Bytes packet(int id, Bytes body = {}) {
   body.insert(body.begin(), pid(id));
   return body;
 }
-static void send(Bytes bytes, bool stuff = true, bool skew = false) {
+struct End {
+  unsigned se0 = 8, stretch = 0;
+  bool wrong_j = false, extra_zero = false;
+};
+static void send(Bytes bytes, bool stuff = true, bool skew = false,
+                 End end = {}) {
   bytes.insert(bytes.begin(), 0x80);
   bool j = true;
   int ones = 0, bit = 0;
@@ -96,16 +101,21 @@ static void send(Bytes bytes, bool stuff = true, bool skew = false) {
         line(j, !j);
       }
     }
-  line(0, 0, 8);
+  line(j, !j, end.stretch);
+  if (end.extra_zero)
+    line(!j, j);
+  line(0, 0, end.se0);
+  if (end.wrong_j)
+    line(0, 1);
   idle(4);
 }
-static void token(int id, int ep, bool damage = false) {
+static void token(int id, int ep, bool damage = false, End end = {}) {
   unsigned word = address | (ep << 7);
   int crc = 31;
   for (int i = 0; i < 11; i++)
     crc = (crc >> 1) ^ (((crc ^ (word >> i)) & 1) ? 0x14 : 0);
   word |= ((crc ^ 31) ^ damage) << 11;
-  send({pid(id), uint8_t(word), uint8_t(word >> 8)});
+  send({pid(id), uint8_t(word), uint8_t(word >> 8)}, true, false, end);
 }
 static void expect(Bytes wanted) {
   unsigned wait = 0;
@@ -310,6 +320,66 @@ int main(int argc, char **argv) {
   expect(packet(DATA0, {0x55, 0x50, 0xff, 0, 0xff}));
   ack();
   pass("short bulk IN");
+  // Exercise both token CRC5 and data CRC16 at the actual USB pins.
+  setup(0, 5, 5, 0);
+  status_in();
+  address = 5;
+  auto transfer = [](End end, uint8_t b, int toggle) {
+    token(OUT, 2, false, end);
+    idle();
+    size_t before = received.size();
+    send(packet(toggle, {b}), true, false, end);
+    expect(packet(ACK));
+    require(received.size() == before + 1 && received.back() == b,
+            "OUT byte after varied EOP");
+  };
+  transfer({6, 0}, 0, DATA0);
+  pass("OUT addr 5 ep 2 with 125 ns SE0");
+  transfer({8, 3}, 1, DATA1);
+  pass("OUT addr 5 ep 2 with three-clock dribble");
+
+  // Select CRC tails ending in 0..5 ones and in a required stuff bit.
+  // Count the actual run after stuffing, including runs crossing octets.
+  int samples[7] = {-1, -1, -1, -1, -1, -1, -1};
+  for (int b = 0; b < 256; ++b) {
+    int run = 0;
+    for (auto byte : packet(DATA0, {uint8_t(b)}))
+      for (int bit = 0; bit < 8; ++bit)
+        run = (byte >> bit) & 1 ? run % 6 + 1 : 0;
+    samples[run] = b;
+  }
+  int toggle = DATA0;
+  for (unsigned run = 0; run <= 6; ++run) {
+    require(samples[run] >= 0, "missing terminal stuffing pattern");
+    for (unsigned width = 4; width <= 10; ++width)
+      for (unsigned phase = 0; phase < 4; ++phase) {
+        transfer({width, phase}, samples[run], toggle);
+        toggle = toggle == DATA0 ? DATA1 : DATA0;
+      }
+  }
+  pass("196 SE0 width, terminal phase and CRC stuffing combinations");
+
+  for (End end : {End{1}, End{2}, End{16}, End{8, 0, true},
+                  End{8, 0, false, true}, End{8, 28}}) {
+    token(OUT, 2);
+    idle();
+    send(packet(DATA0, {0}), true, false, end);
+    idle(48); // no ACK
+  }
+  token(OUT, 2, true, {6, 3});
+  idle();
+  send(packet(DATA0, {1}));
+  idle(48);
+  token(OUT, 2);
+  idle();
+  send(corrupt, true, false, {6, 3});
+  idle(48);
+  token(OUT, 2);
+  idle();
+  send(packet(DATA0, {uint8_t(samples[6])}), false);
+  idle(48);
+  transfer({8, 0}, 0x55, DATA0);
+  pass("reject malformed SE0/J, partial data, bad CRC and missing stuffing");
   reset_bus();
   read_ctrl(0x80, 8, 0, 1, {0});
   pass("bus reset restores address and configuration");

@@ -9,7 +9,8 @@ module bx_shell #(
     parameter [15:0] BRAM_KB = 0,
     parameter [15:0] LUT_EST = 0,
     parameter [15:0] MAX_PROG_BYTES = 0,
-    parameter [31:0] CAPS = 0
+    parameter [31:0] CAPS = 0,
+    parameter integer FRAME_TIMEOUT_CYCLES = 1600000
 ) (
     input wire CLK,
     inout wire USB_P, USB_N,
@@ -39,7 +40,9 @@ module bx_shell #(
     output wire        stream_wr_en,
     output wire [7:0]  stream_wr_data,
     output wire [7:0]  stream_flags,
-    output wire [7:0]  stream_builtin_id
+    output wire [7:0]  stream_builtin_id,
+    output wire        stream_last,
+    input  wire        stream_ready
 );
     wire clk_usb, locked;
     pll_48mhz pll (.clk_in_16mhz(CLK), .clk_out_48mhz(clk_usb), .locked(locked));
@@ -119,7 +122,7 @@ module bx_shell #(
     bx_shell_core #(
         .DESIGN_ID(DESIGN_ID), .BUILD_TAG(BUILD_TAG), .CLK_MHZ(CLK_MHZ),
         .BRAM_KB(BRAM_KB), .LUT_EST(LUT_EST), .MAX_PROG_BYTES(MAX_PROG_BYTES),
-        .CAPS(CAPS)
+        .CAPS(CAPS), .FRAME_TIMEOUT_CYCLES(FRAME_TIMEOUT_CYCLES)
     ) core (
         .clk(clk_core), .rst(rst), .LED(LED),
         .rx_valid(rx_valid), .rx_data(rx_data), .rx_ready(rx_ready),
@@ -148,6 +151,8 @@ module bx_shell #(
         .stream_wr_en(stream_wr_en),
         .stream_wr_data(stream_wr_data),
         .stream_flags(stream_flags),
-        .stream_builtin_id(stream_builtin_id)
+        .stream_builtin_id(stream_builtin_id),
+        .stream_last(stream_last),
+        .stream_ready(stream_ready)
     );
 endmodule

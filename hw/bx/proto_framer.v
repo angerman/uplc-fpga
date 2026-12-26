@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// UPLC wire protocol v1. Receiving, replay and sending are separate phases.
-// The receiver can still reject commands during a long-running evaluation.
+// UPLC wire protocol v1. Keep receiving during STREAM replay so a checked
+// RESET can interrupt an engine that has stopped accepting bytes.
 module proto_framer #(
     parameter [63:0] DESIGN_ID = {"RTL-BX",16'b0},
     parameter [63:0] BUILD_TAG = "        ",
@@ -8,7 +8,8 @@ module proto_framer #(
     parameter [15:0] BRAM_KB = 0,
     parameter [15:0] LUT_EST = 0,
     parameter [15:0] MAX_PROG_BYTES = 0,
-    parameter [31:0] CAPS = 0
+    parameter [31:0] CAPS = 0,
+    parameter integer FRAME_TIMEOUT_CYCLES = 1600000
 ) (
     input  wire        clk,
     input  wire        rst,
@@ -43,11 +44,13 @@ module proto_framer #(
     output wire        stream_wr_en,
     output wire [7:0]  stream_wr_data,
     output wire [7:0]  stream_flags,
-    output wire [7:0]  stream_builtin_id
+    output wire [7:0]  stream_builtin_id,
+    output wire        stream_last,
+    input  wire        stream_ready
 );
     localparam PING=8'h01, INFO=8'h02, RESET=8'h03, LOAD=8'h04, EXEC=8'h05, STREAM=8'h06;
     localparam OK=8'h80, PONG=8'h81, IDENT=8'h82, RESULT=8'h85, ERROR=8'hff;
-    localparam BAD_CRC=1, BAD_CMD=2, BAD_LEN=3, BUSY=4, OVERFLOW=5, UNSUPPORTED=6;
+    localparam [7:0] BAD_CRC=1, BAD_CMD=2, BAD_LEN=3, BUSY=4, OVERFLOW=5, UNSUPPORTED=6;
 
     function [15:0] ccitt;
         input [15:0] crc;
@@ -70,13 +73,22 @@ module proto_framer #(
     reg [16:0] discard;
     reg [15:0] base, address;
     reg [7:0] flags, builtin;
-    reg overflowed, was_busy, running, pending;
+    reg overflowed, was_busy, running, pending, was_streaming;
     reg [7:0] reply;
     reg [8:0] reply_len;
     reg [31:0] reply_word;
-    wire sent, sending;
+    wire sent, sending, take_ack;
+    localparam HAS_STREAM = CAPS[8] || CAPS[10];
+    reg replaying, ack_pending, stream_open, stream_closed;
+    reg [15:0] stream_seq;
+    reg [7:0] stream_id, replay_flags;
+    reg [9:0] stream_pos, stream_length;
     wire occupied = running || exec_busy;
     wire accept = rx_ready && rx_valid;
+    wire crc_ok = {rx_data,crc_lo} == rx_crc;
+    wire reset_frame = accept && state == CRC_H && crc_ok && cmd == RESET && length == 0;
+    wire dispatch = state == DISPATCH && !sending && !ack_pending &&
+                    !pending && !(running && exec_done);
     assign rx_ready = !rst && state <= CRC_H;
     assign eng_reset = state == SOFT_RESET;
     assign exec_start = state == START;
@@ -85,9 +97,13 @@ module proto_framer #(
     assign arg_wr_addr = pos;
     assign load_wr_en = state == REPLAY && cmd == LOAD;
     assign load_wr_addr = address;
-    assign stream_wr_en = state == REPLAY && cmd == STREAM;
-    assign stream_flags = flags;
-    assign stream_builtin_id = builtin;
+    wire [9:0] stream_next = stream_pos + 1'b1;
+    wire chunk_end = stream_next == stream_length;
+    assign stream_wr_en = replaying && !exec_done && !reset_frame && !rst;
+    wire stream_take = stream_wr_en && stream_ready;
+    assign stream_last = stream_wr_en && replay_flags[1] && chunk_end;
+    assign stream_flags = replay_flags;
+    assign stream_builtin_id = stream_id;
 
     // Single 512x8 EBR. Prime the first read in DISPATCH. During replay,
     // request the following address on the same edge as each engine write.
@@ -96,10 +112,11 @@ module proto_framer #(
     reg [8:0] out_pos;
     wire [9:0] next_pos = pos + 1'b1;
     wire [9:0] first = cmd == LOAD ? 10'd2 : cmd == STREAM ? 10'd4 : 10'd0;
-    wire [8:0] rd_addr = state == REPLAY ? next_pos[8:0] :
+    wire [8:0] rd_addr = replaying ? (stream_take ? stream_next[8:0] : stream_pos[8:0]) :
+                         state == REPLAY ? next_pos[8:0] :
                          state == DISPATCH ? first[8:0] : out_pos;
     always @(posedge clk) begin
-        if (accept && state == PAYLOAD) rx_buf[pos[8:0]] <= rx_data;
+        if (accept && state == PAYLOAD && !was_streaming) rx_buf[pos[8:0]] <= rx_data;
         q <= rx_buf[rd_addr];
     end
     assign load_wr_data = q;
@@ -126,6 +143,55 @@ module proto_framer #(
 
     wire [9:0] chunk = length - first;
     wire [16:0] load_end = {1'b0,base} + {7'b0,chunk};
+    wire valid_seq = flags[7:2] == 0 && !stream_closed &&
+                     (stream_open ? (!flags[0] && base == stream_seq + 1'b1 && builtin == stream_id)
+                                  : (flags[0] && base == 0));
+    // A frame started during replay has no RAM copy. A frame for a
+    // completed execution must not start a fresh stream after its RESULT.
+    wire stream_busy = was_streaming || exec_done || (was_busy && !occupied);
+    wire [7:0] stream_error = !HAS_STREAM ? UNSUPPORTED :
+                              length < 4 ? BAD_LEN :
+                              stream_busy ? BUSY :
+                              !valid_seq ? BAD_CMD : 8'd0;
+    wire start_chunk = dispatch && cmd == STREAM && stream_error == 0;
+
+    // A chunk owns the RAM until its last handshake. Keep its metadata
+    // separate from the parser and queue its ACK ahead of a pending RESULT.
+    always @(posedge clk) begin
+        if (rst || eng_reset || exec_start || exec_done || reset_frame) begin
+            replaying <= 0;
+            stream_open <= 0;
+            stream_closed <= 0;
+        end else if (start_chunk) begin
+            stream_open <= !flags[1];
+            stream_closed <= flags[1] && occupied;
+            stream_seq <= base;
+            stream_id <= builtin;
+            replay_flags <= flags;
+            stream_pos <= first;
+            stream_length <= length;
+            replaying <= chunk != 0;
+        end else if (stream_take) begin
+            stream_pos <= stream_next;
+            if (chunk_end) replaying <= 0;
+        end
+
+        if (rst || take_ack) ack_pending <= 0;
+        else if ((start_chunk && chunk == 0) || (stream_take && chunk_end))
+            ack_pending <= 1;
+    end
+
+    // Count idle gaps only within a frame, never time spent waiting for
+    // the engine or for a host byte that we are backpressuring.
+    localparam integer TIME_BITS = FRAME_TIMEOUT_CYCLES > 1 ? $clog2(FRAME_TIMEOUT_CYCLES) : 1;
+    localparam integer TIME_LIMIT = FRAME_TIMEOUT_CYCLES - 1;
+    reg [TIME_BITS-1:0] idle;
+    wire timing_rx = !rx_valid && ((state > MAGIC && state <= CRC_H) || discard != 0);
+    wire expired = timing_rx && idle == TIME_LIMIT[TIME_BITS-1:0];
+    always @(posedge clk)
+        if (rst || !timing_rx || expired) idle <= 0;
+        else idle <= idle + 1'b1;
+
     wire take_result;
     always @(posedge clk) begin
         if (rst) begin
@@ -140,7 +206,11 @@ module proto_framer #(
             end
             if (take_result) pending <= 0;
 
-            if (accept) begin
+            if (expired) begin
+                discard <= 0;
+                // A stalled length error must still finish transmitting.
+                if (state != HOLD) state <= MAGIC;
+            end else if (accept) begin
                 if (discard != 0) discard <= discard - 1'b1;
                 else begin
                     if (state >= TYPE && state <= PAYLOAD)
@@ -150,6 +220,7 @@ module proto_framer #(
                             if (rx_data == 8'h55) begin
                                 state <= SECOND;
                                 was_busy <= occupied;
+                                was_streaming <= replaying;
                             end else if (state == SECOND && rx_data == 8'h50) begin
                                 rx_crc <= 16'hffff;
                                 state <= TYPE;
@@ -179,7 +250,7 @@ module proto_framer #(
                             if (next_pos == length) state <= CRC_L;
                         end
                         CRC_L: begin crc_lo <= rx_data; state <= CRC_H; end
-                        CRC_H: if ({rx_data,crc_lo} != rx_crc) reject(BAD_CRC);
+                        CRC_H: if (!crc_ok) reject(BAD_CRC);
                                else state <= DISPATCH;
                         default: ;
                     endcase
@@ -189,14 +260,17 @@ module proto_framer #(
             case (state)
                 // A completed result owns the engine outputs through its last
                 // CRC byte. Never let a new command invalidate them meanwhile.
-                DISPATCH: if (!sending && !pending && !(running && exec_done)) begin
+                DISPATCH: if (dispatch) begin
                     pos <= first;
                     address <= base;
                     overflowed <= 0;
                     if (cmd == RESET) begin
                         if (length != 0) reject(BAD_LEN);
                         else state <= SOFT_RESET;
-                    end else if (was_busy || occupied) reject(BUSY);
+                    end else if (cmd == STREAM) begin
+                        if (stream_error != 0) reject(stream_error);
+                        else state <= MAGIC;
+                    end else if (was_streaming || was_busy || occupied) reject(BUSY);
                     else case (cmd)
                         PING: if (length > 64) reject(BAD_LEN);
                               else respond(PONG,length[8:0],0);
@@ -209,10 +283,6 @@ module proto_framer #(
                                   reject(OVERFLOW);
                               else state <= chunk == 0 ? LOADED : REPLAY;
                         EXEC: state <= length == 0 ? START : REPLAY;
-                        STREAM: if (!(CAPS[8] || CAPS[10])) reject(UNSUPPORTED);
-                                else if (length < 4) reject(BAD_LEN);
-                                else if (chunk == 0) respond(OK,4,{16'd0,base});
-                                else state <= REPLAY;
                         default: reject(BAD_CMD);
                     endcase
                 end
@@ -229,8 +299,7 @@ module proto_framer #(
                     end
                     if (next_pos == length) begin
                         if (cmd == EXEC) state <= START;
-                        else if (cmd == LOAD) state <= LOADED;
-                        else respond(OK,4,{6'd0,chunk,base});
+                        else state <= LOADED;
                     end
                 end
                 LOADED: if (overflowed || load_overflow) reject(OVERFLOW);
@@ -263,11 +332,14 @@ module proto_framer #(
     reg [8:0] size;
     reg [15:0] tx_crc;
     reg [7:0] data;
+    reg tx_ack;
+    wire [31:0] word = tx_ack ? {6'b0,stream_length - 10'd4,stream_seq} : reply_word;
     assign tx_data = data;
     assign sending = tx_state != IDLE;
     assign tx_valid = sending && tx_state != FETCH;
-    assign sent = tx_state == SUM_H && tx_ready && kind != RESULT;
-    assign take_result = !sending && state != HOLD && pending;
+    assign sent = tx_state == SUM_H && tx_ready && kind != RESULT && !tx_ack;
+    assign take_ack = !sending && ack_pending;
+    assign take_result = !sending && !ack_pending && state != HOLD && pending;
     always @* begin
         case (tx_state)
             M0: data = 8'h55;
@@ -280,7 +352,7 @@ module proto_framer #(
                 IDENT: data = out_pos[4] ? numeric_info[{out_pos[3:0],3'b0} +: 8] :
                                            names[{~out_pos[3:0],3'b0} +: 8];
                 RESULT: data = out_pos < 28 ? header[{out_pos[4:0],3'b0} +: 8] : res_rd_data;
-                default: data = reply_word[{out_pos[1:0],3'b0} +: 8];
+                default: data = word[{out_pos[1:0],3'b0} +: 8];
             endcase
             SUM_L: data = tx_crc[7:0];
             default: data = tx_crc[15:8];
@@ -289,9 +361,10 @@ module proto_framer #(
     always @(posedge clk) begin
         if (rst) tx_state <= IDLE;
         else if (!sending) begin
-            if (state == HOLD || pending) begin
-                kind <= take_result ? RESULT : reply;
-                size <= take_result ? 9'd28 + value_len[8:0] : reply_len;
+            if (state == HOLD || pending || ack_pending) begin
+                tx_ack <= take_ack;
+                kind <= take_ack ? OK : take_result ? RESULT : reply;
+                size <= take_ack ? 9'd4 : take_result ? 9'd28 + value_len[8:0] : reply_len;
                 tx_crc <= 16'hffff;
                 out_pos <= 0;
                 tx_state <= M0;

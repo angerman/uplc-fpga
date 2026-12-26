@@ -8,7 +8,8 @@ module bx_shell_core #(
     parameter [15:0] LUT_EST = 0,
     parameter [15:0] MAX_PROG_BYTES = 0,
     parameter [31:0] CAPS = 0,
-    parameter integer LED_TICK_CYCLES = CLK_MHZ * 31250
+    parameter integer LED_TICK_CYCLES = CLK_MHZ * 31250,
+    parameter integer FRAME_TIMEOUT_CYCLES = 1600000
 ) (
     input  wire        clk,
     input  wire        rst,
@@ -43,7 +44,9 @@ module bx_shell_core #(
     output wire        stream_wr_en,
     output wire [7:0]  stream_wr_data,
     output wire [7:0]  stream_flags,
-    output wire [7:0]  stream_builtin_id
+    output wire [7:0]  stream_builtin_id,
+    output wire        stream_last,
+    input  wire        stream_ready
 );
     // Count start itself, exclude the completion edge. No dependency on
     // whether the engine keeps busy asserted during its done pulse.
@@ -70,7 +73,7 @@ module bx_shell_core #(
     proto_framer #(
         .DESIGN_ID(DESIGN_ID), .BUILD_TAG(BUILD_TAG), .CLK_MHZ(CLK_MHZ),
         .BRAM_KB(BRAM_KB), .LUT_EST(LUT_EST), .MAX_PROG_BYTES(MAX_PROG_BYTES),
-        .CAPS(CAPS)
+        .CAPS(CAPS), .FRAME_TIMEOUT_CYCLES(FRAME_TIMEOUT_CYCLES)
     ) framer (
         .cycles(cycles),
         .clk(clk),
@@ -105,6 +108,8 @@ module bx_shell_core #(
         .stream_wr_en(stream_wr_en),
         .stream_wr_data(stream_wr_data),
         .stream_flags(stream_flags),
-        .stream_builtin_id(stream_builtin_id)
+        .stream_builtin_id(stream_builtin_id),
+        .stream_last(stream_last),
+        .stream_ready(stream_ready)
     );
 endmodule
