@@ -147,10 +147,12 @@ BUILTIN_SIG: dict[str, tuple[int, int]] = {
     "nullList": (1, 1),
     "chooseData": (1, 6),
     "constrData": (0, 2),
+    "mapData": (0, 1),
     "listData": (0, 1),
     "iData": (0, 1),
     "bData": (0, 1),
     "unConstrData": (0, 1),
+    "unMapData": (0, 1),
     "unListData": (0, 1),
     "unIData": (0, 1),
     "unBData": (0, 1),
@@ -662,9 +664,14 @@ def encode_cbor_data(d: Any) -> bytes:
             return _cbor_encode_uint(0, d.val)
         return _cbor_encode_uint(1, -1 - d.val)
     if isinstance(d, DataB):
-        return _cbor_encode_uint(2, len(d.val)) + d.val
+        if len(d.val) <= 64:
+            return _cbor_encode_uint(2, len(d.val)) + d.val
+        chunks = [d.val[i:i + 64] for i in range(0, len(d.val), 64)]
+        return b"\x5f" + b"".join(_cbor_encode_uint(2, len(c)) + c for c in chunks) + b"\xff"
     if isinstance(d, DataList):
-        return _cbor_encode_uint(4, len(d.items)) + b"".join(encode_cbor_data(x) for x in d.items)
+        if not d.items:
+            return b"\x80"
+        return b"\x9f" + b"".join(encode_cbor_data(x) for x in d.items) + b"\xff"
     if isinstance(d, DataMap):
         return _cbor_encode_uint(5, len(d.entries)) + b"".join(encode_cbor_data(k) + encode_cbor_data(v) for k, v in d.entries)
     if isinstance(d, DataConstr):
@@ -700,6 +707,16 @@ def _cbor_read_uint(buf: bytes, pos: int) -> Tuple[int, int, int]:
 
 def decode_cbor_data(buf: bytes, pos: int = 0) -> Tuple[Any, int]:
     b = buf[pos]
+    if b == 0x5F:  # indefinite-length byte string (Plutus 64B chunking)
+        pos += 1
+        out = bytearray()
+        while buf[pos] != 0xFF:
+            cmaj, clen, pos = _cbor_read_uint(buf, pos)
+            if cmaj != 2 or clen > 64:
+                raise ValueError(f"invalid CBOR DataB chunk major={cmaj} len={clen}")
+            out.extend(buf[pos:pos + clen])
+            pos += clen
+        return DataB(bytes(out)), pos + 1
     if b == 0x9F:  # indefinite-length array
         pos += 1
         items = []
@@ -713,6 +730,8 @@ def decode_cbor_data(buf: bytes, pos: int = 0) -> Tuple[Any, int]:
     if major == 1:
         return DataI(-1 - val), pos
     if major == 2:
+        if val > 64:
+            raise ValueError(f"definite CBOR DataB exceeds 64 bytes: {val}")
         return DataB(buf[pos:pos + val]), pos + val
     if major == 4:
         items = []
@@ -977,8 +996,19 @@ def encode_uplc_img(prog: Program) -> bytes:
         nodes.append(word & 0xFFFFFFFF)
         return idx
 
+    def elem_ty_tag(ty: Any) -> int:
+        if isinstance(ty, TyInteger): return 0
+        if isinstance(ty, TyByteString): return 1
+        if isinstance(ty, TyString): return 2
+        if isinstance(ty, TyUnit): return 3
+        if isinstance(ty, TyBool): return 4
+        if isinstance(ty, TyList): return 5
+        if isinstance(ty, TyPair): return 6
+        if isinstance(ty, TyData): return 7
+        raise ValueError(f"unsupported list element type for UPLC-IMG: {ty}")
+
     def emit_data_list(items: Tuple[Any, ...]) -> int:
-        cur = emit_node((4 << 28) | (5 << 24))  # CK_LIST_NIL
+        cur = emit_node((4 << 28) | (5 << 24) | 7)  # CK_LIST_NIL(Data)
         for item in reversed(items):
             head = emit_const(ConstData(item))
             cur = emit_node((4 << 28) | (6 << 24) | ((cur & 0xFFF) << 12) | (head & 0xFFF))
@@ -1003,9 +1033,9 @@ def encode_uplc_img(prog: Program) -> bytes:
             off, ln = intern_bs(c.val)
             return emit_node((4 << 28) | (1 << 24) | ((ln & 0xFFF) << 12) | (off & 0xFFF))
         if isinstance(c, ConstStr):
-            # Represent string constants as UTF-8 bytestring for trace/debug
+            # Distinct CK_STRING (kind 13) to prevent String/ByteString type erasure
             off, ln = intern_bs(c.val.encode("utf-8"))
-            return emit_node((4 << 28) | (1 << 24) | ((ln & 0xFFF) << 12) | (off & 0xFFF))
+            return emit_node((4 << 28) | (13 << 24) | ((ln & 0xFFF) << 12) | (off & 0xFFF))
         if isinstance(c, ConstUnit):
             return emit_node((4 << 28) | (2 << 24))
         if isinstance(c, ConstBool):
@@ -1015,7 +1045,7 @@ def encode_uplc_img(prog: Program) -> bytes:
             b = emit_const(c.snd)
             return emit_node((4 << 28) | (4 << 24) | ((b & 0xFFF) << 12) | (a & 0xFFF))
         if isinstance(c, ConstList):
-            cur = emit_node((4 << 28) | (5 << 24))
+            cur = emit_node((4 << 28) | (5 << 24) | (elem_ty_tag(c.elem_ty) & 0xF))
             for item in reversed(c.items):
                 h = emit_const(item)
                 cur = emit_node((4 << 28) | (6 << 24) | ((cur & 0xFFF) << 12) | (h & 0xFFF))
@@ -1035,7 +1065,7 @@ def encode_uplc_img(prog: Program) -> bytes:
                 el = emit_data_list(d.items)
                 return emit_node((4 << 28) | (10 << 24) | (el & 0xFFF))
             if isinstance(d, DataMap):
-                cur = emit_node((4 << 28) | (5 << 24))
+                cur = emit_node((4 << 28) | (5 << 24) | 6)  # CK_LIST_NIL(Pair)
                 for k, v in reversed(d.entries):
                     kn = emit_const(ConstData(k))
                     vn = emit_const(ConstData(v))
@@ -1201,6 +1231,8 @@ def eval_builtin(name: str, args: Tuple[Any, ...]) -> Any:
             raise CekError("type", "chooseUnit expects unit")
         return args[1]
     if name == "trace":
+        if not (isinstance(args[0], VConst) and isinstance(args[0].const, ConstStr)):
+            raise CekError("type", "trace expects string")
         return args[1]
     if name == "appendByteString":
         return VConst(ConstBS(_expect_bs(args[0]) + _expect_bs(args[1])))
@@ -1524,9 +1556,18 @@ def apply_args_to_program(prog: Program, args: List[Any]) -> Program:
     return Program(prog.version, t)
 
 
-def verify_with_uplcrane(path: Path, expected: dict[str, Any], uplcrane_bin: Path) -> None:
-    if not uplcrane_bin.exists():
-        return
+def resolve_uplcrane(repo: Path) -> Optional[Path]:
+    env_bin = os.environ.get("UPLCRANE_BIN")
+    if env_bin:
+        p = Path(env_bin)
+        return p if p.exists() else None
+    sibling = repo.resolve().parent / "uplcrane" / "target" / "release" / "uplcrane"
+    return sibling if sibling.exists() else None
+
+
+def verify_with_uplcrane(path: Path, expected: dict[str, Any], uplcrane_bin: Optional[Path]) -> bool:
+    if uplcrane_bin is None or not uplcrane_bin.exists():
+        return False
     proc = subprocess.run(
         [str(uplcrane_bin), "eval", str(path), "--engine", "baseline", "--unbudgeted"],
         capture_output=True,
@@ -1536,7 +1577,7 @@ def verify_with_uplcrane(path: Path, expected: dict[str, Any], uplcrane_bin: Pat
     if expected["status"] == "error":
         if "Err(" not in out and proc.returncode == 0:
             raise AssertionError(f"uplcrane did not error on {path}: {out}")
-        return
+        return True
     ty = expected["type"]
     if ty == "integer":
         needle = f"Ok(Constant(Integer({expected['value']})))"
@@ -1548,9 +1589,10 @@ def verify_with_uplcrane(path: Path, expected: dict[str, Any], uplcrane_bin: Pat
         bs = bytes.fromhex(expected["value"])
         needle = f"Ok(Constant(ByteString({list(bs)})))"
     else:
-        return
+        return True
     if needle not in out:
         raise AssertionError(f"uplcrane mismatch on {path}: expected {needle!r} in {out!r}")
+    return True
 
 
 def main(argv: List[str]) -> int:
@@ -1585,9 +1627,14 @@ def main(argv: List[str]) -> int:
         return 0
     if cmd == "build-golden":
         repo = Path(argv[2])
+        require_oracle = "--require-oracle" in argv[3:]
         ex_dir = repo / "examples"
         manifest_path = repo / "tests" / "golden" / "manifest.json"
-        uplcrane_bin = Path("/Users/angerman/Projects/zw3rk/uplcrane/target/release/uplcrane")
+        uplcrane_bin = resolve_uplcrane(repo)
+        if require_oracle and uplcrane_bin is None:
+            raise SystemExit("ERROR: --require-oracle set but UPLCRANE_BIN / sibling uplcrane binary not found")
+        oracle_verified = 0
+        oracle_skipped = 0
         manifest: dict[str, Any] = {"closed": [], "contracts": []}
 
         for uplc_path in sorted(ex_dir.glob("*.uplc")):
@@ -1615,8 +1662,11 @@ def main(argv: List[str]) -> int:
                 expected = {"status": "error", "code": e.code, "message": str(e)}
                 steps1 = 0
 
-            verify_with_uplcrane(uplc_path, expected, uplcrane_bin)
-            verify_with_uplcrane(flat_path, expected, uplcrane_bin)
+            for p_chk in (uplc_path, flat_path):
+                if verify_with_uplcrane(p_chk, expected, uplcrane_bin):
+                    oracle_verified += 1
+                else:
+                    oracle_skipped += 1
 
             manifest["closed"].append({
                 "name": uplc_path.stem,
@@ -1758,6 +1808,18 @@ def main(argv: List[str]) -> int:
                 except CekError as e:
                     exp = {"status": "error", "code": e.code, "message": str(e)}
                     steps = 0
+                if uplcrane_bin is not None:
+                    import tempfile
+                    with tempfile.NamedTemporaryFile(suffix=".flat", delete=False) as tf:
+                        tf.write(encode_flat(applied))
+                        tmp_path = Path(tf.name)
+                    try:
+                        if verify_with_uplcrane(tmp_path, exp, uplcrane_bin):
+                            oracle_verified += 1
+                    finally:
+                        tmp_path.unlink(missing_ok=True)
+                else:
+                    oracle_skipped += 1
                 case_entries.append({
                     "case": label,
                     "args": [{"type": k, "value": v} for k, v in raw_args],
@@ -1773,7 +1835,11 @@ def main(argv: List[str]) -> int:
 
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
-        print(f"Built golden manifest: {len(manifest['closed'])} closed programs, {len(manifest['contracts'])} contracts (all cross-checked vs uplcrane!)")
+        print(
+            f"Built golden manifest: {len(manifest['closed'])} closed programs, "
+            f"{len(manifest['contracts'])} contracts "
+            f"(external oracle verified={oracle_verified}, skipped={oracle_skipped})"
+        )
         return 0
     raise ValueError(f"unknown command {cmd}")
 

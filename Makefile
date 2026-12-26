@@ -1,4 +1,4 @@
-.PHONY: help golden clean fw-xip synth-cek synth-pq-xip synth-rtl synth-all test-bx test-crypto test-xip-smoke test-cek test-uplc2rtl test-cli test-all
+.PHONY: help golden clean build-uplc2rtl fw-xip synth-cek synth-pq-xip synth-rtl synth-all test-bx test-crypto test-xip-smoke test-cek test-uplc2rtl test-cli test-all
 
 SHELL := /usr/bin/env bash
 BUILD := build
@@ -24,43 +24,47 @@ golden:
 fw-xip:
 	fw/crypto_xip/build.sh
 
-## Build release uplc2rtl Rust compiler
-$(UPLC2RTL):
+## Build release uplc2rtl Rust compiler (always checks Cargo freshness)
+build-uplc2rtl:
 	cargo build --release --manifest-path compiler/uplc2rtl/Cargo.toml
 
 ## Synthesize + PnR uplc-cek-bx.bin (USB-CDC + Hardware CEK + SHA-256 + BLAKE2b)
 synth-cek:
-	@mkdir -p $(BUILD)
+	@set -euo pipefail; mkdir -p $(BUILD); \
 	yosys -q -p "synth_ice40 -top uplc_cek_bx_top -json $(BUILD)/uplc-cek-bx.json" \
-	  $(BX_SRCS) hw/crypto/sha256_core.v hw/crypto/blake2b_core.v hw/cek/uplc_cek_engine.v hw/cek/uplc_cek_bx_top.v
+	  $(BX_SRCS) hw/crypto/sha256_core.v hw/crypto/blake2b_core.v hw/cek/uplc_cek_engine.v hw/cek/uplc_cek_bx_top.v; \
 	nextpnr-ice40 --lp8k --package cm81 --pcf hw/bx/pins.pcf --pre-pack hw/bx/clocks.py --pre-place hw/xip/constant_lut.py \
-	  --json $(BUILD)/uplc-cek-bx.json --asc $(BUILD)/uplc-cek-bx.asc > $(BUILD)/uplc-cek-bx.pnr.log 2>&1
-	icepack $(BUILD)/uplc-cek-bx.asc $(BUILD)/uplc-cek-bx.bin
-	@grep -E "ICESTORM_LC:|ICESTORM_RAM:|Max frequency for clock" $(BUILD)/uplc-cek-bx.pnr.log | tail -n 6
+	  --json $(BUILD)/uplc-cek-bx.json --asc $(BUILD)/uplc-cek-bx.asc > $(BUILD)/uplc-cek-bx.pnr.log 2>&1; \
+	icepack -s $(BUILD)/uplc-cek-bx.asc $(BUILD)/uplc-cek-bx.bin.tmp; \
+	mv $(BUILD)/uplc-cek-bx.bin.tmp $(BUILD)/uplc-cek-bx.bin; \
+	grep -E "ICESTORM_LC:|ICESTORM_RAM:|Max frequency for clock" $(BUILD)/uplc-cek-bx.pnr.log | tail -n 6
 
 ## Synthesize + PnR uplc-pq-xip-bx.bin (USB-CDC + RV32I SPI-Flash XIP + SHA-256 + Keccak-f[1600])
 synth-pq-xip:
-	@mkdir -p $(BUILD)
+	@set -euo pipefail; mkdir -p $(BUILD); \
 	yosys -q -p "synth_ice40 -top pq_xip_bx_top -json $(BUILD)/uplc-pq-xip-bx.json" \
 	  $(BX_SRCS) hw/crypto/sha256_core.v hw/crypto/keccak_core.v hw/xip/rv32i_xip_cpu.v \
-	  hw/xip/spi_flash_xip.v hw/xip/crypto_xip_coproc.v hw/xip/pq_xip_engine.v hw/xip/pq_xip_bx_top.v
+	  hw/xip/spi_flash_xip.v hw/xip/crypto_xip_coproc.v hw/xip/pq_xip_engine.v hw/xip/pq_xip_bx_top.v; \
 	nextpnr-ice40 --lp8k --package cm81 --pcf hw/bx/pins_xip.pcf --pre-pack hw/bx/clocks.py --pre-place hw/xip/constant_lut.py \
-	  --json $(BUILD)/uplc-pq-xip-bx.json --asc $(BUILD)/uplc-pq-xip-bx.asc > $(BUILD)/uplc-pq-xip-bx.pnr.log 2>&1
-	icepack $(BUILD)/uplc-pq-xip-bx.asc $(BUILD)/uplc-pq-xip-bx.bin
-	@grep -E "ICESTORM_LC:|ICESTORM_RAM:|Max frequency for clock" $(BUILD)/uplc-pq-xip-bx.pnr.log | tail -n 6
+	  --json $(BUILD)/uplc-pq-xip-bx.json --asc $(BUILD)/uplc-pq-xip-bx.asc > $(BUILD)/uplc-pq-xip-bx.pnr.log 2>&1; \
+	icepack -s $(BUILD)/uplc-pq-xip-bx.asc $(BUILD)/uplc-pq-xip-bx.bin.tmp; \
+	mv $(BUILD)/uplc-pq-xip-bx.bin.tmp $(BUILD)/uplc-pq-xip-bx.bin; \
+	grep -E "ICESTORM_LC:|ICESTORM_RAM:|Max frequency for clock" $(BUILD)/uplc-pq-xip-bx.pnr.log | tail -n 6
 
 ## Synthesize + PnR uplc2rtl TinyFPGA BX bitstreams (fib, vesting, escrow, hashlock)
-synth-rtl: $(UPLC2RTL)
-	@mkdir -p $(BUILD)/rtl
-	@for spec in "fib:examples/fib_fn.uplc:" "vesting:examples/vesting_validator.uplc:" "escrow:examples/escrow_validator.uplc:" "hashlock:examples/hashlock_sha256_validator.uplc:hw/crypto/sha256_core.v"; do \
+synth-rtl: build-uplc2rtl
+	@set -euo pipefail; mkdir -p $(BUILD)/rtl; \
+	for spec in "fib:examples/fib_fn.uplc:" "vesting:examples/vesting_validator.uplc:" "escrow:examples/escrow_validator.uplc:" "hashlock:examples/hashlock_sha256_validator.uplc:hw/crypto/sha256_core.v"; do \
 	  name="$${spec%%:*}"; rest="$${spec#*:}"; src="$${rest%%:*}"; extra="$${rest#*:}"; \
 	  echo "=== Building $${name}-rtl-bx.bin ==="; \
+	  rm -rf "$(BUILD)/rtl/$$name" "$(BUILD)/$${name}-rtl-bx.bin.tmp"; \
 	  $(UPLC2RTL) "$$src" --out "$(BUILD)/rtl/$$name" --name "$$name" --clock-mhz 16; \
 	  yosys -q -p "synth_ice40 -top $${name}_bx_top -json $(BUILD)/$${name}-rtl-bx.json" \
 	    $(BX_SRCS) $$extra "$(BUILD)/rtl/$${name}/$${name}_core.v" "$(BUILD)/rtl/$${name}/$${name}_bx_top.v"; \
 	  nextpnr-ice40 --lp8k --package cm81 --pcf hw/bx/pins.pcf --pre-pack hw/bx/clocks.py --pre-place hw/xip/constant_lut.py \
 	    --json "$(BUILD)/$${name}-rtl-bx.json" --asc "$(BUILD)/$${name}-rtl-bx.asc" > "$(BUILD)/$${name}-rtl-bx.pnr.log" 2>&1; \
-	  icepack "$(BUILD)/$${name}-rtl-bx.asc" "$(BUILD)/$${name}-rtl-bx.bin"; \
+	  icepack -s "$(BUILD)/$${name}-rtl-bx.asc" "$(BUILD)/$${name}-rtl-bx.bin.tmp"; \
+	  mv "$(BUILD)/$${name}-rtl-bx.bin.tmp" "$(BUILD)/$${name}-rtl-bx.bin"; \
 	  grep -E "ICESTORM_LC:|ICESTORM_RAM:|Max frequency for clock" "$(BUILD)/$${name}-rtl-bx.pnr.log" | tail -n 6; \
 	done
 
@@ -79,11 +83,11 @@ test-crypto:
 test-xip-smoke:
 	hw/xip/test_xip.sh smoke
 
-## Run uplc-cek-bx 129-case Verilator differential suite
+## Run uplc-cek-bx Verilator differential suite (with real SHA-256 & BLAKE2b cores)
 test-cek:
 	hw/cek/test_cek.sh
 
-## Run uplc2rtl Rust + 140-case Verilator differential + LP8K synthesis suite
+## Run uplc2rtl Rust + Verilator differential + LP8K synthesis suite
 test-uplc2rtl:
 	cargo test --manifest-path compiler/uplc2rtl/Cargo.toml
 

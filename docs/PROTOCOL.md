@@ -182,14 +182,15 @@ Bits `[31:28]` = 4-bit `opcode` (matches Plutus FLAT term tags `0..9`):
 - `2` (`CK_UNIT`): unused
 - `3` (`CK_BOOL`): `[0]` = `0` (`False`) or `1` (`True`)
 - `4` (`CK_PAIR`): `[23:12]` = `snd_node_id`, `[11:0]` = `fst_node_id` (both `CONST` nodes)
-- `5` (`CK_LIST_NIL`): empty list constant
-- `6` (`CK_LIST_CONS`): `[23:12]` = `tail_node_id`, `[11:0]` = `head_node_id` (both `CONST` nodes)
+- `5` (`CK_LIST_NIL`): `[3:0]` = element type tag (`0=Int`, `1=ByteString`, `2=String`, `3=Unit`, `4=Bool`, `5=List`, `6=Pair`, `7=Data`) for runtime type checking in `mkCons`
+- `6` (`CK_LIST_CONS`): `[23:12]` = `tail_node_id`, `[11:0]` = `head_node_id` (both `CONST` nodes; inherits element type from tail)
 - `7` (`CK_DATA_I`): `[11:0]` = index in `ints[]`
 - `8` (`CK_DATA_B`): `[23:12]` = `len`, `[11:0]` = `offset` in `bs_pool[]`
 - `9` (`CK_DATA_CONSTR`): `[23:16]` = `tag`, `[11:0]` = `fields_list_const_node_id` (`CK_LIST_NIL` or `CK_LIST_CONS`)
 - `10` (`CK_DATA_LIST`): `[11:0]` = `elems_list_const_node_id`
 - `11` (`CK_BIGINT`): `[23:12]` = byte length (`1..=64`), `[11:0]` = `offset` in `bs_pool[]` (signed two's-complement little-endian multi-limb integer)
 - `12` (`CK_DATA_MAP`): `[11:0]` = `pairs_list_const_node_id` (list of `CK_PAIR` of Data const nodes)
+- `13` (`CK_STRING`): `[23:12]` = UTF-8 byte length (`0..1024`), `[11:0]` = `offset` in `bs_pool[]` (distinct runtime type from `CK_BYTESTRING`)
 
 **Standard Plutus FLAT Builtin Tags (`opcode == 7`, `node[7:0]`):**
 - `0`: `addInteger`, `1`: `subtractInteger`, `2`: `multiplyInteger`, `3`: `divideInteger`, `4`: `quotientInteger`, `5`: `remainderInteger`, `6`: `modInteger`
@@ -249,6 +250,21 @@ module <engine_name> (
     output wire [7:0]  res_rd_data
 );
 ```
+
+### 5.1 Optional Streaming Extension Ports on `bx_shell` / `bx_shell_core` (for `CMD_STREAM` / Phase 2 PQ XIP)
+
+Engines advertising `CAP_CRYPTO_XIP` (`bit 8`) or `CAP_QUANTUM_DINGO_PQ` (`bit 10`) connect the shell's streaming handshake ports (non-streaming engines tie `.stream_ready(1'b1)` and ignore the stream outputs):
+
+```verilog
+    output wire        stream_wr_en,      // Valid byte presented to engine (held stable until stream_ready)
+    output wire [7:0]  stream_wr_data,    // Byte value
+    output wire        stream_last,       // High ONLY on the final byte of a CMD_STREAM chunk with flags[1]==1 (FINAL)
+    output wire [7:0]  stream_flags,      // Current chunk flags (bit0=FIRST, bit1=FINAL)
+    output wire [7:0]  stream_builtin_id, // Current chunk builtin_id
+    input  wire        stream_ready       // Engine ready/accept handshake; replay advances ONLY on stream_wr_en && stream_ready
+```
+
+`proto_framer` permits `CMD_STREAM` (`0x06`) while `exec_busy == 1` (for an active streaming execution), advances its replay buffer strictly on `stream_wr_en && stream_ready`, asserts `stream_last` exclusively on the very last byte of a `FINAL` (`flags[1] == 1`) chunk (or handles zero-length `FINAL` by asserting a terminal zero-byte EOF signal / completing cleanly), and aborts any active stream replay cleanly on early `exec_done` or `CMD_RESET`.
 
 ### Timing & Handshake Rules
 1. **`CMD_LOAD`:** After verifying CRC16 on a `CMD_LOAD` frame with `offset` and `N` data bytes, `bx_shell` asserts `load_wr_en=1` for `N` consecutive cycles with `load_wr_addr = offset + i` and `load_wr_data = chunk[i]`. If `CAP_LOADABLE == 0`, `bx_shell` replies `RSP_ERROR(ERR_UNSUPPORTED)` directly without asserting `load_wr_en`. If `load_overflow` asserts during streaming, `bx_shell` replies `RSP_ERROR(ERR_LOAD_OVERFLOW)`.
