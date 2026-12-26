@@ -82,3 +82,9 @@ The synthesis report counts each unwrapped module. The P&R fixture
 serializes stimulus and observation over the available board pins to
 keep all ports live. Both variants include the SPI reader. It is a timing
 test only. Do not flash the fixture as a USB application.
+
+The coprocessor P&R run uses a pre-placement hook for nextpnr-ice40 0.8.
+If the packer places its constant LUT on a carry cell fed by that same
+constant, the hook separates them. Otherwise it changes nothing. This
+avoids a physical self-connection flagged as a loop by icetime. Timing
+checks use the original 16 MHz constraint and include IO paths.
