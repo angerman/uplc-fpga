@@ -106,7 +106,8 @@ for line in (FW / "classical.vec").read_text().splitlines():
     tag, pkt, _, status, expected, _ = line.split()
     tag = int(tag)
     args = unpack(pkt)
-    assert status == "0" and verify(tag, *args) == int(expected), line
+    result = verify(tag, *args)
+    assert (int(result < 0), int(result == 1)) == (int(status), int(expected)), line
     if expected == "1":
         valid[tag] = args
 
@@ -127,7 +128,12 @@ n = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141
 s = int.from_bytes(sig[32:], "big")
 assert verify(52, pk, msg, sig[:32] + (n-s).to_bytes(32, "big")) == 0
 assert verify(52, b"\x04"+pk[1:], msg, sig) == -1
-assert verify(52, pk, msg, bytes(64)) == -1
+assert verify(52, pk, msg, bytes(64)) == 0
+assert verify(52, pk, msg, bytes(32) + sig[32:]) == 0
+assert verify(52, pk, msg, sig[:32] + bytes(32)) == 0
+assert verify(52, pk, msg, n.to_bytes(32, "big") + bytes(32)) == -1
+assert verify(52, pk, msg, bytes(32) + n.to_bytes(32, "big")) == -1
+assert verify(52, b"\x04"+pk[1:], msg, bytes(64)) == -1
 
 pk, msg, sig = valid[53]
 assert verify(53, pk, msg, sig[:32] + n.to_bytes(32, "big")) == 0

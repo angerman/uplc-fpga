@@ -31,6 +31,11 @@ unsigned dispatch(void)
     unsigned request = REG(0), id = request & 255, n = request >> 16;
     int result;
     switch (id) {
+    case 18:
+        sha_init(n);
+        for (unsigned i = 0; i < n; i++) sha_put(mailbox[i]);
+        for (unsigned i = 0; i < 32; i++) mailbox[i] = (byte)sha_get();
+        return 32u << 16;
     case 19:
     case 71:
         k_init(id == 19 ? 2 : 3);
