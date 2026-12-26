@@ -12,6 +12,6 @@ module sim (
         req_valid,req_builtin_id,req_arg_len,busy,resp_done,resp_status,
         resp_bool,resp_out_len,ss,sck,mosi,miso,
         stream_valid,stream_byte,stream_last,stream_ready);
-    spi_flash_model flash(ss,sck,mosi,miso);
+    spi_flash_model flash(clk,rst,ss,sck,mosi,miso);
     assign pc = dut.cpu.pc;
 endmodule

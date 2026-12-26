@@ -9,9 +9,17 @@ timeout 3600 nix develop -c hw/xip/place.sh rv32i_xip_cpu crypto_xip_coproc
 timeout 86400 nix develop -c hw/xip/test_xip.sh
 ```
 
-The last command runs every firmware vector through Verilator before place
-and route. Use a decimal ID in place of `smoke` to select one builtin. Large
-pairings involve long, cycle-by-cycle SPI simulations. Each log line records
+The smoke check builds the firmware, checks all linked stack frames and
+runs the CPU, flash, engine and mailbox regressions. The engine test sends
+FN-DSA-512 in chunks of up to 508 bytes, including a tampered signature,
+an empty FINAL and an interrupted execution. To rerun just the native
+signature checks and the two ECDSA mailbox boundary cases after smoke, use
+`timeout 720 nix develop -c python3 fw/crypto_xip/tests/classical.py --rtl`.
+
+The last command in the block runs every firmware vector through Verilator
+before place and route. Use a decimal ID in place of `smoke` to select one
+builtin. Large pairings involve long, cycle-by-cycle SPI simulations. Each
+log line records
 the cycles from the request edge through completion and the number of
 stream bytes consumed. The instruction cache survives soft reset, so a
 single-case cycle count can differ from one in a sequence. The two copies
@@ -39,7 +47,10 @@ the large record separately through `stream_valid`, `stream_ready`,
 `stream_byte[7:0]`, and `stream_last`. A transfer occurs on a rising
 clock edge with both valid and ready high. Hold data and last stable
 under backpressure. Last marks the end of the complete record, including
-any replays. Abort any outstanding input on completion or reset.
+any replays. For an empty FINAL, pulse `stream_last` for one cycle with
+`stream_valid` low while the engine is active. This records EOF even if
+firmware is still computing. Keep `stream_last` low in all other idle cycles.
+Abort any outstanding input on completion or reset.
 The shell must supply this stream while the engine is busy. Frame decoding,
 sequence numbers, CRC and acknowledgements belong to the shell.
 
@@ -65,9 +76,12 @@ RAM covers 0x0000..0x1fff. The first 1024 bytes form the mailbox. Firmware
 stack grows down from 0x2000. The CPU uses one register-file read port,
 iterative shifts and a 128-entry immutable instruction cache sharing the
 register-file EBRs. Data reads from ROM and instruction misses issue 0x03
-SPI reads. Reset restarts the CPU at 0x50000. Reconfigure the FPGA if
-changing the flash image. MMIO accesses are blocking aligned words at
-0x10000000 plus four times the following register index.
+SPI reads. Reset restarts the CPU at 0x50000. Before servicing reads the
+reader sends 0xAB and holds CS high for at least 128 clocks (8 µs at
+16 MHz). The simulated flash starts asleep and accepts 0xB9 to return
+to deep power-down. Reconfigure the FPGA if changing the flash image.
+MMIO accesses are blocking aligned words at 0x10000000 plus four times
+the following register index.
 
 | Index | Access | Meaning |
 |---|---|---|
@@ -78,12 +92,13 @@ changing the flash image. MMIO accesses are blocking aligned words at
 | 6..9 | W, W, W, R | Keccak mode, absorb byte, finalize, next squeeze byte |
 | 10..13 | W, W, R, R | Unsigned multiplier operands, low word, high word |
 
-The synthesis report counts each unwrapped module. The P&R fixture
-serializes stimulus and observation over the available board pins to
-keep all ports live. Both variants include the SPI reader. It is a timing
-test only. Do not flash the fixture as a USB application.
+The synthesis report counts each unwrapped module. The CPU check also
+limits the combined CPU, SPI reader and serial fixture to 1,150 LUT4s.
+The P&R fixture serializes stimulus and observation over the available
+board pins to keep all ports live. Both variants include the SPI reader.
+Use the fixture only for timing tests. Do not flash it as a USB application.
 
-The coprocessor P&R run uses a pre-placement hook for nextpnr-ice40 0.8.
+Both P&R runs use a pre-placement hook for nextpnr-ice40 0.8.
 If the packer places its constant LUT on a carry cell fed by that same
 constant, the hook separates them. Otherwise it changes nothing. This
 avoids a physical self-connection flagged as a loop by icetime. Timing

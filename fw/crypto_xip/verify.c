@@ -82,9 +82,10 @@ static int ecdsa(const uint8_t pk[33], const uint8_t hash[32],
     const uint32_t *n = curve_secp256k1.n;
     uint32_t q[16];
     if ((pk[0] != 2 && pk[0] != 3) || !lift(q, pk+1, pk[0] & 1)) return -1;
-    if (uECC_vli_isZero(r, 8) || uECC_vli_isZero(s, 8) ||
-        uECC_vli_cmp_unsafe(r, n, 8) >= 0 || uECC_vli_cmp_unsafe(s, n, 8) >= 0)
+    if (uECC_vli_cmp_unsafe(r, n, 8) >= 0 || uECC_vli_cmp_unsafe(s, n, 8) >= 0)
         return -1;
+    // Compact encoding permits zero, but such a signature cannot verify.
+    if (uECC_vli_isZero(r, 8) || uECC_vli_isZero(s, 8)) return 0;
 
     word256 inv, a, b;
     uECC_vli_sub(inv, n, s, 8);

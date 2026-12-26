@@ -24,7 +24,7 @@ int main(int argc, char **argv) {
     while (std::cin >> id >> m >> s >> status >> boolean >> o) {
         auto mb = decode(m), stream = decode(s), expected = decode(o);
         if (mb.size()>1023) throw std::runtime_error("mailbox overflow");
-        d.rst = 1; d.req_valid = 0; d.stream_valid = 0; d.mb_wr_en = 0;
+        d.rst = 1; d.req_valid = 0; d.stream_valid = 0; d.stream_last = 0; d.mb_wr_en = 0;
         tick(); tick(); d.rst = 0;
         for (size_t i=0; i<mb.size(); i++) {
             d.mb_wr_en = 1; d.mb_addr = i; d.mb_wdata = mb[i]; tick();
@@ -39,12 +39,17 @@ int main(int argc, char **argv) {
                 std::cerr << "timeout or lost busy pc=" << std::hex << d.pc << "\n";
                 return 1;
             }
-            if (sent < stream.size() && cycles%509 != 0) {
+            if (!d.stream_valid && sent < stream.size() && cycles%509 != 0) {
                 d.stream_valid = 1; d.stream_byte = stream[sent];
                 d.stream_last = sent+1 == stream.size();
-                if (d.stream_ready) sent++;
-            } else d.stream_valid = 0;
+            }
+            bool accepted = d.stream_valid && d.stream_ready;
             tick();
+            if (accepted) {
+                sent++;
+                d.stream_valid = 0;
+                d.stream_last = 0;
+            }
         }
         std::cout << "id=" << id << " cycles=" << cycles << " stream=" << sent
                   << " status=" << unsigned(d.resp_status) << " bool=" << unsigned(d.resp_bool)

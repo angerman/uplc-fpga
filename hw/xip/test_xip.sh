@@ -15,7 +15,9 @@ fw=../../fw/crypto_xip
 python3 "$fw/pq_vectors.py" > build/pq.vec
 case "${1:-all}" in
     all) cat smoke.vec build/pq.vec "$fw/classical.vec" "$fw/bls.vec" > build/run.vec ;;
-    smoke) cp smoke.vec build/run.vec ;;
+    smoke)
+        timeout 720 python3 "$fw/tests/classical.py" --rtl
+        cp smoke.vec build/run.vec ;;
     *[!0-9]*) echo "usage: test_xip.sh [all|smoke|decimal-id]" >&2; exit 2 ;;
     *) awk -v id="$1" '$1==id' smoke.vec build/pq.vec "$fw/classical.vec" "$fw/bls.vec" > build/run.vec ;;
 esac
