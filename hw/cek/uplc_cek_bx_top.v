@@ -19,6 +19,7 @@ module uplc_cek_bx_top (
         .CLK(CLK), .LED(LED), .USB_P(USB_P), .USB_N(USB_N), .USB_PU(USB_PU),
         .clk_core(clk_core), .rst(rst), .eng_reset(eng_reset),
         .stream_wr_en(), .stream_wr_data(), .stream_flags(), .stream_builtin_id(),
+        .stream_last(), .stream_ready(1'b1),
         .load_wr_en(load_wr_en), .load_wr_addr(load_wr_addr),
         .load_wr_data(load_wr_data), .load_overflow(load_overflow),
         .arg_wr_en(arg_wr_en), .arg_wr_addr(arg_wr_addr), .arg_wr_data(arg_wr_data),

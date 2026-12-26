@@ -155,6 +155,10 @@ always @(posedge clk) begin
         endcase
     end
     if (commit && stack_full) begin status <= 4; done <= 1; end
+`ifdef VERILATOR
+    if (emit && sel == 0 && operand == 0 && depth != 0)
+        $fatal(1, "successful CEK execution leaked %0d micro-stack words", depth);
+`endif
     if (start || reset) begin
         done <= 0;
         steps <= 0;
@@ -249,6 +253,14 @@ always @* begin
         11: port = {8'b0,response};
         12: port = {6'b0,response_len};
         13: port = {15'b0,verified};
+        // Start and guard addresses of the three 66-byte limb buffers.
+        // assemble.py emits these constant reads for scratch literals.
+        16: port = 5632;
+        17: port = 5696;
+        18: port = 5698;
+        19: port = 5762;
+        20: port = 5764;
+        21: port = 5828;
         default: port = 0;
     endcase
 end

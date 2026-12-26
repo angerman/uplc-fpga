@@ -17,10 +17,10 @@ cmpi t 0; eq redundant; lit u 511; cmp t u; ne trimmed
 redundant: addi j -1; cmpi j 1; ne trimLoop
 trimmed: ret
 
-integer: mov p a; lit q 5632; call expand
+expandBoth: mov p a; lit q 5632; call expand
 mov p b; lit q 5698; call expand
-lit p 5632; lit q 5698
-cmpi tag 0; eq plus; cmpi tag 1; eq minus; cmpi tag 7; hs compareInt
+lit p 5632; lit q 5698; ret
+integer: call expandBoth; cmpi tag 0; eq plus; cmpi tag 1; eq minus; cmpi tag 7; hs compareInt
 lit t 5696; ld r t; shr r 15; lit t 5762; ld s t; shr s 15
 mov n r; xor n s
 cmpi r 0; eq posA; call negate

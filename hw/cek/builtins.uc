@@ -1,10 +1,9 @@
 # Partials hold one argument and the previous partial. Kinds 41/42
 # owe forces, 31..36 count term arguments still required.
 builtin: mov tag i; set t 255; and tag t; call signature
-cmpi i 0; eq unforced; set w 40; add w i; jmp makeBuiltin
-unforced: set w 30; add w j
+cmpi i 0; eq makeBuiltin; mov w i
 makeBuiltin: call cell; sz tag x; jmp result
-signature: set i 0; set j 2
+signature: set i 0; set w 32
 cmpi tag 10; lo sigDone
 set t 73; cmp tag t; hs extended
 mov t tag; addi t -10; dispatch t
@@ -22,22 +21,22 @@ jmp xipSig; jmp xipOne; jmp xipSig; jmp xipSig; jmp xipOne; jmp xipOne; jmp xipS
 jmp xipSig; jmp xipSig; jmp xipSig; jmp xipOne; jmp blakeSig
 extended: set t 86; cmp tag t; eq xipOne
 set t 224; cmp tag t; lo unsupported; set t 229; cmp tag t; hs unsupported
-xipThree: set j 3; jmp xipSig
-xipOne: set j 1
+xipThree: set w 33; jmp xipSig
+xipOne: set w 31
 xipSig: input t 5; jmp available
 shaSig: input t 3; jmp hashSig
 blakeSig: input t 4
-hashSig: set j 1
+hashSig: set w 31
 available: cmpi t 0; eq unsupported
 sigDone: ret
-chooseSig: set i 1; set j 6; ret
-twiceOne: set i 2; jmp unary
-onceOne: set i 1
-unary: set j 1; ret
-once: set i 1; ret
-twiceThree: set i 2; jmp ternary
-ifSig: set i 1
-ternary: set j 3; ret
+chooseSig: set i 41; set w 36; ret
+twiceOne: set i 42; jmp unary
+onceOne: set i 41
+unary: set w 31; ret
+once: set i 41; ret
+twiceThree: set i 42; jmp ternary
+ifSig: set i 41
+ternary: set w 33; ret
 
 applyBuiltin: cmpi l 31; lo typeError; set t 37; cmp l t; hs typeError
 lz tag f; cmpi l 31; eq saturated
@@ -52,14 +51,15 @@ mov t tag; addi t -10; dispatch t
 jmp append; jmp consByte; jmp slice; jmp length; jmp index
 jmp compareBytes; jmp compareBytes; jmp compareBytes; jmp hash; jmp xip
 jmp hash; jmp xip; jmp unsupported; jmp unsupported; jmp unsupported; jmp unsupported
-jmp condition; jmp unit; jmp second; jmp fst; jmp snd
+jmp condition; jmp unit; jmp trace; jmp fst; jmp snd
 jmp chooseList; jmp cons; jmp head; jmp tail; jmp null
 jmp chooseData; jmp dConstr; jmp dMap; jmp dList; jmp dInt; jmp dBytes
-jmp unData; jmp unData; jmp unData; jmp unData; jmp unData
+jmp unConstr; jmp unMap; jmp unList; jmp unI; jmp unB
 jmp equalsData; jmp dPair; jmp nil; jmp nil; jmp serialize
 highBuiltin: set t 72; cmp tag t; eq hash; jmp xip
 
 condition: cmpi i 3; ne typeError; lz t a; cmpi t 0; eq third; jmp second
+trace: cmpi i 13; ne typeError; jmp second
 unit: cmpi i 2; ne typeError
 second: mov v b; jmp returning
 third: mov v c; jmp returning
@@ -70,23 +70,31 @@ secondField: ly v a; jmp returning
 listCheck: cmpi i 5; eq listOK; cmpi i 6; ne typeError
 listOK: ret
 chooseList: call listCheck; cmpi i 5; eq second; jmp third
-cons: cmpi i 13; hs typeError; mov i k; call listCheck; set w 6
-pair: call cell; sx a x; sy b x; jmp result
+# Map constant kind l to its UIMG list tag u. BigInt materializes as Int.
+elementType: mov u l; cmpi l 2; lo typed; cmpi l 4; lo unitBool
+set u 6; eq typed; set u 5; cmpi l 7; lo typed
+set u 0; cmpi l 11; eq typed; set u 2; cmpi l 13; eq typed; set u 7
+typed: ret
+unitBool: addi u 1; ret
+cons: cmpi i 14; hs typeError; mov l i; mov i k; call listCheck; call elementType
+lz i b; cmp i u; ne typeError; set w 6
+pair: call cell; sx a x; sy b x; sz i x; jmp result
 head: call nonempty; jmp firstField
 tail: call nonempty; jmp secondField
 nonempty: call listCheck; cmpi i 5; eq evalError; ret
 null: call listCheck; cmpi i 5; eq true; jmp false
 true: set i 1; jmp boolean
 false: set i 0
-boolean: set w 3; call cell; sz i x; jmp result
-nil: cmpi i 2; ne typeError; set w 5; call cell; jmp result
+boolean: set w 3
+scalarCell: call cell; sz i x; jmp result
+nil: cmpi i 2; ne typeError; set i 56; sub i tag; set w 5; jmp scalarCell
 isBytes: cmpi i 1; ne typeError; ret
 bothBytes: cmpi k 1; ne typeError; jmp isBytes
 length: call isBytes; lz i a
 short: call smallInt; jmp result
 append: call bothBytes; lz h a; jmp concatenate
 consByte: cmpi k 1; ne typeError; mov p a; call bounded; lit t 256; cmp i t; hs evalError; set h 1
-concatenate: lz t b; add h t; set w 1; call alloc; mov q x; addi q 12
+concatenate: lz t b; add h t; call allocBytes
 cmpi tag 11; eq prefix; mov p a; addi p 12; lz j a; call copy; jmp suffix
 prefix: sb i q; addi q 1
 suffix: mov p b; addi p 12; lz j b; call copy; jmp result
@@ -95,8 +103,9 @@ add i a; addi i 12; lb i i; jmp short
 slice: ld i c; call isBytes; mov p a; call clamp; mov r i; mov p b; call clamp
 lz n c; cmp n r; hs inSlice; mov r n
 inSlice: sub n r; cmp n i; hs sliceLength; mov i n
-sliceLength: mov h i; set w 1; call alloc; mov p c; addi p 12; add p r
-mov q x; addi q 12; mov j i; call copy; jmp result
+sliceLength: mov h i; call allocBytes; mov p c; addi p 12; add p r
+mov j i; call copy; jmp result
+allocBytes: set w 1; call alloc; mov q x; addi q 12; ret
 # Saturate a signed index to negative sentinel 65535 or [0,32767].
 clamp: call bounded; mov t i; shr t 15; cmpi t 0; eq boundedDone; set i 0; ret
 bounded: ld t p; cmpi t 0; ne typeError; lz j p; addi p 12; add p j
@@ -117,12 +126,12 @@ ordering: eq same; lo less; jmp false
 same: cmpi tag 16; eq false; jmp true
 less: cmpi tag 15; eq false; jmp true
 
-hash: call isBytes; out tag 10; lz j a; out j 11; mov p a; addi p 12
+hash: call bytesArg; out tag 10; out j 11
 feed: cmpi j 0; eq waitHash; lb t p
 ready: input u 6; cmpi u 0; eq ready; out t 12; addi p 1; addi j -1; jmp feed
-waitHash: input u 7; cmpi u 0; eq waitHash
+waitHash: call waitDone
 set j 32; set t 72; cmp tag t; ne drain; set j 28
-drain: mov h j; set w 1; call alloc; mov q x; addi q 12
+drain: mov h j; call allocBytes
 digest: input t 8; sb t q; out t 13; addi q 1; addi j -1; cmpi j 0; ne digest; jmp result
 
 # Phase 2 mailbox. Single hashes are raw. Verification and group
@@ -137,17 +146,19 @@ set j 32; call packed; jmp nextArg
 firstArg: mov p a; call mailboxArg
 nextArg: cmpi b 0; eq launch; mov p b; call mailboxArg
 cmpi c 0; eq launch; mov p c; call mailboxArg; jmp launch
-raw: call isBytes; mov p a; addi p 12; lz j a; call mailboxBytes
+raw: call bytesArg; call mailboxBytes
 launch: out tag 16
-waitXip: input t 7; cmpi t 0; eq waitXip
+call waitDone
 input t 11; cmpi t 6; eq unsupported; cmpi t 0; ne evalError
 input j 12; cmpi j 0; ne mailboxResult; input i 13; jmp boolean
-mailboxResult: mov h j; set w 1; call alloc; mov q x; addi q 12; set p 0
+mailboxResult: mov h j; call allocBytes; set p 0
 readMailbox: out p 14; input t 10; sb t q; addi q 1; addi p 1
 cmp p j; lo readMailbox; jmp result
+bytesArg: call isBytes; mov p a; addi p 12; lz j a; ret
 mailboxArg: ld i p; call isBytes; lz j p; addi p 12
 packed: input t 9; lit u 1022; cmp t u; hs oom
 out j 15; mov t j; shr t 8; out t 15
 mailboxBytes: input t 9; add t j; lit u 1024; cmp t u; hs oom
 sendByte: cmpi j 0; eq sent; lb t p; out t 15; addi p 1; addi j -1; jmp sendByte
 sent: ret
+waitDone: input t 7; cmpi t 0; eq waitDone; ret
