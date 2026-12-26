@@ -101,7 +101,6 @@ module proto_framer #(
     wire chunk_end = stream_next == stream_length;
     assign stream_wr_en = replaying && !exec_done && !reset_frame && !rst;
     wire stream_take = stream_wr_en && stream_ready;
-    assign stream_last = stream_wr_en && replay_flags[1] && chunk_end;
     assign stream_flags = replay_flags;
     assign stream_builtin_id = stream_id;
 
@@ -154,6 +153,8 @@ module proto_framer #(
                               stream_busy ? BUSY :
                               !valid_seq ? BAD_CMD : 8'd0;
     wire start_chunk = dispatch && cmd == STREAM && stream_error == 0;
+    wire empty_final = start_chunk && chunk == 0 && flags[1];
+    assign stream_last = (stream_wr_en && replay_flags[1] && chunk_end) || empty_final;
 
     // A chunk owns the RAM until its last handshake. Keep its metadata
     // separate from the parser and queue its ACK ahead of a pending RESULT.

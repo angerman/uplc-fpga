@@ -7,7 +7,8 @@ module sim_bx (
     output wire [7:0] tx_data
 );
     wire LED, eng_reset, load_wr_en, load_overflow, arg_wr_en;
-    wire exec_start, exec_busy, exec_done, stream_wr_en;
+    wire exec_start, exec_busy, exec_done, stream_wr_en, stream_last;
+    wire stream_ready = 1'b1;
     wire [15:0] load_wr_addr, res_val_len, res_peak_heap, res_peak_stack;
     wire [9:0] arg_wr_addr, exec_arg_len;
     wire [8:0] res_rd_addr;

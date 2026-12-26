@@ -87,7 +87,8 @@ pub fn top(o: &Options, xip: bool, caps: u32) -> String {
 ) shell (
     .CLK(CLK), .LED(LED), .USB_P(USB_P), .USB_N(USB_N), .USB_PU(USB_PU),
     {shell},
-    .stream_wr_en(), .stream_wr_data(), .stream_flags(), .stream_builtin_id()
+    .stream_wr_en(), .stream_wr_data(), .stream_last(), .stream_flags(), .stream_builtin_id(),
+    .stream_ready(1'b1)
 );
 {name}_core engine (
     {engine}{flash}

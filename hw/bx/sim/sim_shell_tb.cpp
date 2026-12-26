@@ -114,8 +114,9 @@ static bool step() { // one clk cycle; returns rx handshake accepted this cycle
       arg_mem[dut->arg_wr_addr] = dut->arg_wr_data;
     arg_wr_count++;
   }
-  if (dut->stream_last && !dut->stream_wr_en)
-    std::abort();
+  if (dut->stream_last && !dut->stream_wr_en) {
+    last_count++;
+  }
   if (dut->stream_wr_en && dut->stream_ready) {
     last_count += dut->stream_last;
     if (stream_wr_count < (int)stream_mem.size())
@@ -602,8 +603,8 @@ int main(int argc, char **argv) {
     check(result_ok() && !stall_violations, "STREAM final ACK precedes RESULT");
     start_stream();
     check(got_ok4(send_recv(6, {0, 0, 3, 224}), 0, 0) && !stream_wr_count &&
-              !last_count && rejected(1, 2),
-          "empty FINAL closes stream without a write");
+              last_count == 1 && rejected(1, 2),
+          "empty FINAL closes stream with stream_last EOF and zero byte writes");
     eng_done = true;
     check(result_ok(), "RESULT after empty FINAL");
   }
