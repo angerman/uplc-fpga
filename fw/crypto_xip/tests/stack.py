@@ -1,6 +1,6 @@
-"""Check BLS stack after fw/crypto_xip/build.sh. Uses Clang -fstack-usage
+"""Check BLS and PQ stack after fw/crypto_xip/build.sh. Uses Clang -fstack-usage
 and llvm-objdump call relocations before the linker relaxes or discards code.
-Every traversal starts at the firmware bls() entry. Include dispatch's frame
+Include the firmware dispatch frame
 and count even tail calls as nested frames for a conservative bound.
 """
 import collections
@@ -13,7 +13,7 @@ import sys
 base = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3] / "hw/xip/build"
 frames = {}
 callees = collections.defaultdict(set)
-for module in ("bls", "runtime", "main"):
+for module in ("bls", "pq", "runtime", "main"):
     for line in (base / f"{module}.su").read_text().splitlines():
         loc, size, mode = line.split("\t")
         frames[loc.split(":")[-1]] = int(size), mode
@@ -51,3 +51,11 @@ used += frames["dispatch"][0]
 print("BLS direct-call stack bound", used, "bytes of", free, "available")
 print(" -> ".join(["dispatch", *path]))
 assert used <= free
+for name in ("slh_verify", "fn_verify", "ml_verify"):
+    assert name in callees["pq_verify"]
+    total, path = depth(name)
+    total += frames["dispatch"][0] + frames["pq_verify"][0]
+    print(name, total, "bytes plus mailbox")
+    assert total <= free
+    if name == "ml_verify":
+        assert total + 1024 <= 6144
