@@ -27,14 +27,16 @@ module usb_fs_pe (
     wire [6:0] count = received - 7'd2;
     wire [3:0] ep = request[10:7];
     wire [6:0] address;
-    wire packet = done && good && pid_ok;
+    // RX publishes CRC residues for complete octets only. Qualify them
+    // with the PID and byte count of this packet at the SE0-to-J edge.
+    wire packet = done && good && have_pid && pid_ok;
     wire token = packet && received == 2 && token_crc_ok && request[6:0] == address;
     wire in_token = token && pid == IN;
     wire payload = packet && data_crc_ok && received >= 2 && received <= 66 &&
                    (pid == DATA0 || pid == DATA1);
     wire host_ack = packet && pid == ACK && received == 0;
     always @(posedge clk) begin
-        if (sync) begin
+        if (rst || sync || done) begin
             have_pid <= 0;
             pid_ok <= 0;
             received <= 0;

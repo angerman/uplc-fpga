@@ -6,7 +6,7 @@ module usb_fs_rx (
     output wire bus_reset,
     output reg sync, valid, done, good,
     output reg [7:0] data,
-    output wire token_crc_ok, data_crc_ok
+    output reg token_crc_ok, data_crc_ok
 );
     (* async_reg = "true" *) reg [1:0] p, n;
     always @(posedge clk) begin
@@ -23,13 +23,27 @@ module usb_fs_rx (
         else if (!bus_reset) low_time <= low_time + 1'b1;
 
     reg active, prev, nrzi, synced, have_pid, bad;
-    reg [1:0] phase, eop;
+    reg [1:0] phase;
     reg [2:0] ones, idx;
     reg [7:0] shift;
     reg [4:0] crc5;
     reg [15:0] crc16;
-    assign token_crc_ok = crc5 == 5'h06;
-    assign data_crc_ok = crc16 == 16'hb001;
+    // Commit the residue tests one clock after each complete octet.
+    // A stretched last symbol may start another octet but cannot commit it.
+    always @(posedge clk)
+        if (valid) begin
+            token_crc_ok <= crc5 == 5'h06;
+            data_crc_ok <= crc16 == 16'hb001;
+        end
+
+    // USB 2.0 7.1.9.1: only unchanging line state (decoded ones)
+    // may follow a whole byte. A real sixth one at the byte boundary
+    // still requires a stuffed zero. A sixth one from dribble does not.
+    wire tail_ok = idx <= ones && !(idx == 0 && ones == 6);
+    // Count consecutive SE0 samples, independent of recovered bit phase.
+    // 82 ns receiver minimum rounds to four clocks at 48 MHz. Allow
+    // another half bit beyond nominal, but reject prolonged SE0.
+    wire width_ok = low_time >= 4 && low_time <= 10;
     wire decoded = j == nrzi;
     wire [7:0] octet = {decoded,shift[7:1]};
     always @(posedge clk) begin
@@ -43,7 +57,6 @@ module usb_fs_rx (
                 active <= 1;
                 nrzi <= 1;
                 phase <= 0;
-                eop <= 0;
                 idx <= 0;
                 ones <= 0;
                 synced <= 0;
@@ -52,18 +65,17 @@ module usb_fs_rx (
                 crc5 <= 5'h1f;
                 crc16 <= 16'hffff;
             end
-        end else if (eop != 0 && !se0) begin
+        end else if (se0) begin
+            // low_time continues counting while NRZI and CRC are frozen.
+        end else if (low_time != 0) begin
             active <= 0;
             done <= synced;
-            good <= j && eop == 2 && !bad && have_pid && idx == 0 && ones != 6;
-        end else if (!se0 && j != prev) phase <= 0;
+            good <= j && width_ok && !bad && have_pid && tail_ok;
+        end else if (j != prev) phase <= 0;
         else begin
             phase <= phase + 1'b1;
             if (phase == 1) begin
-                if (se0) begin
-                    eop <= eop + 1'b1;
-                    if (eop == 2) active <= 0;
-                end else if (!j && !k) bad <= 1;
+                if (!j && !k) bad <= 1;
                 else begin
                     nrzi <= j;
                     if (ones == 6) begin
