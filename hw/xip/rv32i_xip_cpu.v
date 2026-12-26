@@ -91,7 +91,10 @@ module rv32i_xip_cpu #(parameter [31:0] RESET_PC = 32'h50000) (
                     7'h67,7'h03,7'h13: b <= imm_i;
                     7'h23: b <= imm_s;
                     7'h33,7'h63: b <= q;
-                    7'h0f: begin pc <= npc; state <= INDEX; end // FENCE
+                    7'h0f: if (fn == 3'b000) begin // FENCE, bus transactions are ordered
+                        pc <= npc;
+                        state <= INDEX;
+                    end else state <= FAULT;
                     default: state <= FAULT;
                 endcase
             end
