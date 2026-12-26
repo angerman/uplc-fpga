@@ -172,14 +172,85 @@ def main() -> int:
         return ref_cek.encode_uplc_img(ref_cek.parse_uplc(src))
 
     # Small independent probes for paths absent from the closed examples.
-    def probe(name, term):
+    def probe(name, term, *, exact=None):
         prog = ref_cek.parse_uplc(f"(program 1.1.0 {term})")
         try:
             val, steps = ref_cek.eval_cek(prog)
             exp = expected_fields(ref_cek.format_result(val))
         except ref_cek.CekError as err:
             exp, steps = (STATUS[err.code], VAL_NONE, 0, b""), -1
+        if exact is not None:
+            assert exp == (0, VAL_BYTESTRING, 0, exact), (name, exp)
         emit(lines, name, ref_cek.encode_uplc_img(prog), [], exp, steps, 0)
+
+    def type_error(name, term):
+        # The reference CEK does not check mkCons element types.
+        emit(lines, name, img_of_src(f"(program 1.1.0 {term})"), [],
+             (STATUS["type"], VAL_NONE, 0, b""), -1, 0)
+
+    probe("length_bytes", "[(builtin lengthOfByteString) (con bytestring #41)]")
+    probe("trace_string", '[(force (builtin trace)) (con string "ok") (con integer 7)]')
+    probe("trace_bytes", "[(force (builtin trace)) (con bytestring #6f6b) (con integer 7)]")
+    for op in ("lengthOfByteString", "sha2_256", "blake2b_224", "blake2b_256", "bData"):
+        probe(op + "_string", f'[(builtin {op}) (con string "A")]')
+    for op in ("appendByteString", "equalsByteString", "lessThanByteString", "lessThanEqualsByteString"):
+        for position, args in enumerate(('(con string "A") (con bytestring #41)',
+                                         '(con bytestring #41) (con string "A")')):
+            probe(f"{op}_string_{position}", f"[(builtin {op}) {args}]")
+    probe("index_string", '[(builtin indexByteString) (con string "A") (con integer 0)]')
+    probe("slice_string", '[(builtin sliceByteString) (con integer 0) (con integer 1) (con string "A")]')
+    probe("consByteString_string", '[(builtin consByteString) (con integer 1) (con string "A")]')
+    probe("force_string", '(force (con string "A"))')
+    for ty, item in (("integer", "1"), ("bytestring", "#41"), ("string", '"A"'),
+                     ("unit", "()"), ("bool", "True"), ("(list integer)", "[1]"),
+                     ("(pair integer bool)", "(1, True)"), ("data", "(I 1)")):
+        xs = f"(con (list {ty}) [{item}])"
+        probe("cons_" + ty, f"[(force (builtin mkCons)) (con {ty} {item}) {xs}]")
+        wrong = "(con bool True)" if ty == "integer" else "(con integer 1)"
+        type_error("wrong_cons_" + ty, f"[(force (builtin mkCons)) {wrong} {xs}]")
+    for name, xs in (("tail", "[(force (builtin tailList)) (con (list integer) [1, 2])]"),
+                     ("nil_data", "[(builtin mkNilData) (con unit ())]"),
+                     ("nil_pair", "[(builtin mkNilPairData) (con unit ())]")):
+        type_error("wrong_" + name, f"[(force (builtin mkCons)) (con bool True) {xs}]")
+    type_error("wrong_after_cons", "[(force (builtin mkCons)) (con integer 1) "
+               "[(force (builtin mkCons)) (con bool True) (con (list bool) [])]]")
+
+    probe("cons_nil_data", "[(force (builtin headList)) [(force (builtin mkCons)) "
+          "(con data (I 4)) [(builtin mkNilData) (con unit ())]]]")
+    probe("cons_tail_bool", "[(force (builtin headList)) [(force (builtin mkCons)) "
+          "(con bool True) [(force (builtin tailList)) (con (list bool) [False])]]]")
+    type_error("list_data_wrong_nil", "[(builtin listData) (con (list integer) [])]")
+    type_error("map_wrong_pair", "[(builtin mapData) (con (list (pair integer bool)) [(1, True)])]")
+
+    # One execution per stress case. Strict application forces each comparison
+    # and the transient lists force GC while the outer calls are still live.
+    for label, fmt in (("list", "(List [(I {})])"),
+                       ("constr", "(Constr 1 [(List [(Constr 2 [(I {})])])])")):
+        body = f"[(builtin equalsData) (con data {fmt.format(1)}) (con data {fmt.format(2)})]"
+        chain = "[f " * 65 + "(con unit ())" + "]" * 65
+        probe("unequal_65_" + label, f"[(lam f {chain}) (lam ignored {body})]")
+
+    for op in ("divideInteger", "modInteger", "quotientInteger", "remainderInteger"):
+        for bits in (64, 512):
+            low = -(1 << (bits - 1))
+            high = -low - 1
+            for idx, (a, b) in enumerate(((low, 3), (high, -3), (low, -1), (high, low))):
+                name = f"{op}_{bits}_{idx}"
+                prog = ref_cek.parse_uplc(f"(program 1.1.0 [(builtin {op}) (con integer {a}) (con integer {b})])")
+                val, steps = ref_cek.eval_cek(prog)
+                exp = expected_fields(ref_cek.format_result(val))
+                if bits == 512 and val.const.val > high:
+                    exp, steps = (STATUS["oom"], VAL_NONE, 0, b""), -1
+                if bits == 512:
+                    # The reference encoder pads -2**511 to 65 bytes. Supply
+                    # exact signed 64-byte CK_BIGINT operands, including MIN.
+                    words = (0x70000000 | ref_cek.BUILTIN_TO_TAG[op], 0x4b040000,
+                             0x30001000, 0x4b040040, 0x30003002)
+                    img = struct.pack("<4s6H5I", b"UIMG", 1, 4, 5, 0, 0, 128, *words)
+                    img += b"".join(x.to_bytes(64, "little", signed=True) for x in (a, b))
+                else:
+                    img = ref_cek.encode_uplc_img(prog)
+                emit(lines, name, img, [], exp, steps, 0)
 
     for value in [-1, -(2**63), -(2**190), 2**255, 2**510 + 1]:
         probe(f"int_{value.bit_length()}", f"(con integer {value})")
@@ -201,6 +272,17 @@ def main() -> int:
     probe("sha_empty", "[(builtin sha2_256) (con bytestring #)]")
     probe("blake224", f"[(builtin blake2b_224) (con bytestring #{'ab'*129})]")
     probe("big_bytes", f"[(builtin appendByteString) (con bytestring #{'ab'*150}) (con bytestring #{'cd'*106})]")
+    for op, sizes in (("sha2_256", [55, 56, 64]), ("blake2b_224", [0, 127, 128]),
+                      ("blake2b_256", [0, 127, 128, 129])):
+        for n in sizes:
+            probe(f"{op}_{n}", f"[(builtin {op}) (con bytestring #{bytes(range(n)).hex()})]")
+    probe("list_single", "[(builtin serialiseData) (con data (List [(I 4)]))]", exact=bytes.fromhex("9f04ff"))
+    probe("list_empty", "[(builtin serialiseData) (con data (List []))]", exact=bytes.fromhex("80"))
+    payload = bytes(range(64))
+    for n, exact in ((64, b"\x58\x40" + payload),
+                     (65, b"\x5f\x58\x40" + payload + b"\x41\x40\xff"),
+                     (128, None), (129, None)):
+        probe(f"cbor_bytes_{n}", f"[(builtin serialiseData) (con data (B #{bytes(range(n)).hex()}))]", exact=exact)
     for tag in [0, 6, 7, 127]:
         probe(f"empty_{tag}", f"[(builtin serialiseData) (con data (Constr {tag} []))]")
     data = "(Constr 7 [(List [(I -24), (I -25), (I 65536), (I 4294967297)]), (B #00aa)])"
@@ -210,16 +292,40 @@ def main() -> int:
     probe("choose_data", "[(force (builtin chooseData)) (con data (I 5)) " +
           " ".join(f"(con integer {i})" for i in range(5)) + "]")
     probe("list_data", "[(builtin serialiseData) [(builtin listData) [(builtin unListData) (con data (List [(I 4)]))]]]")
-    # The oracle implements both map functions but omits their arity entries.
-    ref_cek.BUILTIN_SIG.update(mapData=(0, 1), unMapData=(0, 1))
     pair = "[(builtin mkPairData) (con data (I -4)) (con data (B #beef))]"
     mp = f"[(builtin mapData) [(force (builtin mkCons)) {pair} [(builtin mkNilPairData) (con unit ())]]]"
     probe("roundtrip_map", f"[(builtin serialiseData) [(builtin mapData) [(builtin unMapData) {mp}]]]")
     const_map = ref_cek.DataMap(((ref_cek.DataI(-4), ref_cek.DataB(b'\xbe\xef')),))
     prog = ref_cek.Program((1, 1, 0), ref_cek.TApply(ref_cek.TBuiltin("serialiseData"),
                                                    ref_cek.TConst(ref_cek.ConstData(const_map))))
-    emit(lines, "map_const", ref_cek.encode_uplc_img(prog), [],
-         (0, 4, 0, bytes.fromhex("a12342beef")), 6, 0)
+    val, steps = ref_cek.eval_cek(prog)
+    exp = expected_fields(ref_cek.format_result(val))
+    assert exp == (0, VAL_BYTESTRING, 0, bytes.fromhex("a12342beef"))
+    emit(lines, "map_const", ref_cek.encode_uplc_img(prog), [], exp, steps, 0)
+
+    def bad_nodes(label, *nodes, root=None):
+        if root is None:
+            root = len(nodes) - 1
+        img = struct.pack("<4s6H", b"UIMG", 1, root, len(nodes), 0, 0, 0)
+        img += struct.pack(f"<{len(nodes)}I", *nodes)
+        emit(lines, "bad_" + label, img, [], (STATUS["bad_prog"], VAL_NONE, 0, b""), -1, 0)
+
+    bad_nodes("review_list", 0x4a000001, 0x42000000, root=0)
+    bad_nodes("pair_term", 0x60000000, 0x44000000)
+    bad_nodes("pair_cycle", 0x44001001, 0x44000000)
+    bad_nodes("cons_self", 0x46000000)
+    bad_nodes("cons_tail", 0x42000000, 0x46000000)
+    bad_nodes("cons_head", 0x45000003, 0x60000000, 0x46000001)
+    bad_nodes("cons_type", 0x45000007, 0x42000000, 0x46000001)
+    bad_nodes("nil_tag", 0x45000008)
+    bad_nodes("constr_unit", 0x42000000, 0x49000000)
+    bad_nodes("constr_list", 0x45000003, 0x42000000, 0x46000001, 0x49000002)
+    bad_nodes("map_data", 0x45000007, 0x4c000000)
+    bad_nodes("map_pair", 0x45000006, 0x42000000, 0x48000000, 0x44002001, 0x46000003, 0x4c000004)
+    bad_nodes("map_bad_tail", 0x45000006, 0x42000000, 0x48000000, 0x44001002,
+              0x46000003, 0x44002002, 0x46004005, 0x4c000006)
+    bad_nodes("string_pool", 0x4d001000)
+    bad_nodes("unused_list", 0x42000000, 0x4a000000, root=0)
     identity = img_of_src("(program 1.0.0 (lam x x))")
     for ty, val, result in [("bool", True, (0, 2, 1, b"")), ("unit", None, (0, 3, 0, b""))]:
         emit(lines, "arg_" + ty, identity, [{"type": ty, "value": val}], result, 7, 0)

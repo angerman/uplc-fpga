@@ -10,13 +10,17 @@ ld ints p; lit j 513; cmp ints j; hs bad; cmp node ints; hs bad
 lx aux p; set j 129; cmp aux j; hs bad
 ly pool p; lit j 257; cmp pool j; hs bad
 lz base p; lit j 1025; cmp base j; hs bad
-shl ints 2; addi ints 8; addi ints 8
+mov s ints; shl ints 2; addi ints 8; addi ints 8
 shl aux 3; add aux ints; shl pool 1; add pool aux; add base pool
 cmp base t; ne bad
 addi base 1; shr base 1; shl base 1; mov hp base
-# Validate references even in unforced terms.
-push node 0; set node 0
-validate: call decode
+# Validate the entire image, including unforced terms. Both encoders
+# emit constants children first. Each child must have an earlier ID, so
+# one byte per node in the idle result bank suffices to prove the shape.
+# 0..7 = element tag, bit 3 = pair other than (Data,Data), bit 4 = list
+# of that type. A list inherits bit 3 from any such pair. 31 = nonconstant.
+push node 0; set node 0; lit r 5632
+validate: call decode; set u 31
 cmpi m 9; hs checkCase
 cmpi m 8; eq checkFields
 cmpi m 4; eq checkConst
@@ -27,24 +31,32 @@ jmp checkOne
 checkCase: ne bad; addi k 1; jmp checkAux
 checkFields: set t 255; and j t; cmpi j 16; hs bad; mov k j
 checkAux: add i k; shl i 1; add i aux; cmp pool i; lo bad; jmp checked
-checkConst: cmpi l 13; hs bad
-cmpi l 0; eq checkInt; cmpi l 7; eq checkInt
-cmpi l 1; eq checkBytes; cmpi l 8; eq checkBytes
-cmpi l 11; ne checkCompound
-cmpi j 0; eq bad; set t 65; cmp j t; hs bad
+checkConst: cmpi l 14; hs bad; call elementType; dispatch l
+jmp checkInt; jmp checkBytes; jmp checked; jmp checkBool; jmp checkPair
+jmp checkNil; jmp checkCons; jmp checkInt; jmp checkBytes; jmp checkDataList
+jmp checkDataList; jmp checkBig; jmp checkMap; jmp checkBytes
+checkBool: cmpi i 2; hs bad; jmp checked
+checkBig: cmpi j 0; eq bad; set t 65; cmp j t; hs bad
 checkBytes: add i j; add i pool; input t 0; cmp t i; lo bad; jmp checked
 checkInt: shl i 3; add i ints; cmp i aux; hs bad; jmp checked
-checkCompound: cmpi l 4; eq checkTwo; cmpi l 6; eq checkTwo
-cmpi l 9; lo checked; jmp checkOne
-checkTwo: mov t j; call checkRef
-checkOne: mov t i; call checkRef
-checked: addi node 1; mov t node; shl t 2; addi t 8; addi t 8
-cmp t ints; lo validate
+checkNil: cmpi i 8; hs bad; mov u i; addi u 8; addi u 8; jmp checked
+checkPair: call children; cmpi i 7; ne otherPair; cmpi j 7; eq checked
+otherPair: set u 14; jmp checked
+checkCons: call children; cmpi j 16; lo bad; mov u j
+cmpi i 16; lo scalarHead; set i 5
+scalarHead: cmpi i 14; ne matchHead; or u i
+matchHead: set t 7; and i t; and j t; cmp i j; ne bad; jmp checked
+checkMap: set k 22; jmp checkShape
+checkDataList: set k 23
+checkShape: call shape; cmp i k; ne bad; jmp checked
+children: call shape; mov t i; mov i j; call shape; mov j i; mov i t; ret
+shape: cmp i node; hs bad; add i r; lb i i; cmpi i 31; eq bad; ret
+checkTwo: cmp j s; hs bad
+checkOne: cmp i s; hs bad
+checked: mov t r; add t node; sb u t; addi node 1; cmp node s; lo validate
 mov p aux
 validateAux: cmp p pool; eq validated
-ld i p; lit t 512; cmp i t; hs bad; mov t i; call checkRef
-addi p 2; jmp validateAux
-checkRef: shl t 2; addi t 8; addi t 8; cmp t ints; hs bad; ret
+ld i p; cmp i s; hs bad; addi p 2; jmp validateAux
 validated: pop node
 # Parse the entire argument block before running the program. Each value
 # becomes the argument of a synthetic outer Apply, last argument deepest.
@@ -81,7 +93,7 @@ jmp force; jmp evalError; jmp builtin; jmp constr; jmp case
 variable: mov f env
 lookup: cmpi f 0; eq evalError; cmpi i 1; eq found; ly f f; addi i -1; jmp lookup
 found: lx v f; jmp returning
-closure: mov w m; addi w 12; call cell; sx env x; sz i x; jmp result
+closure: set w 16; sub w m; call cell; sx env x; sz i x; jmp result
 application: set l 1; mov f env; call frame; sz j q; mov node i; jmp compute
 force: set l 0; call frame; mov node i; jmp compute
 constant: call materialize; jmp result
@@ -101,10 +113,10 @@ ld l sp; lx f sp; ly g sp; lz i sp; mov q sp; addi q 8; ld j q; lx r q
 dispatch l
 jmp forced; jmp argument; jmp apply; jmp field; jmp branch; jmp external
 jmp supplied
-forced: ld l v; cmpi l 13; eq delayed; set t 41; cmp l t; lo typeError
+forced: ld l v; cmpi l 15; eq delayed; set t 41; cmp l t; lo typeError
 mov w l; addi w -1; cmp w t; hs forcedMore
-lz tag v; call signature; mov w j; addi w 15; addi w 15
-forcedMore: call cell; lz t v; sz t x; jmp result
+lz tag v; call signature; jmp makeBuiltin
+forcedMore: lz tag v; jmp makeBuiltin
 delayed: lx env v; lz node v; jmp compute
 argument: mov env f; mov f v; set l 2; call frame; mov node i; jmp compute
 field: mov env f; set w 17; call cell; sx v x; sy g x; mov g x
@@ -119,22 +131,24 @@ apply: ld l f; cmpi l 14; ne applyBuiltin
 lz node f; set w 17; call cell; sx v x; lx t f; sy t x; mov env x; jmp compute
 
 # Recursive constant materialization does not take CEK transitions.
-child: mov node i; call decode; cmpi m 4; ne bad
+child: mov node i; call decode
 materialize: dispatch l
 jmp intConst; jmp bytesConst; jmp scalar; jmp scalar; jmp pairConst
 jmp scalar; jmp pairConst; jmp dataInt; jmp dataBytes; jmp dataConstr
-jmp unaryConst; jmp bigConst; jmp unaryConst
-scalar: cmpi l 3; ne atom; cmpi i 2; hs bad
-atom: mov w l; call cell; sz i x; ret
+jmp unaryConst; jmp bigConst; jmp unaryConst; jmp stringConst
+scalar: mov w l; call cell; sz i x; ret
 pairConst: push l 0; push j 0; call child; pop i; push x 1; call child
-mov y x; pop x; pop w; push a 1; mov a x; call cell; sx a x; sy y x; pop a; ret
-unaryConst: push l 0; call child; mov y x; pop w; call cell; sx y x; ret
+mov y x; pop x; pop w; jmp constPair
+unaryConst: push l 0; call child; pop w; jmp wrap
 dataConstr: push k 0; call child; mov y x; pop i; call smallInt
-push a 1; mov a x; set w 9; call cell; sx a x; sy y x; pop a; ret
+set w 9
+# Inherit the tail tag in cons cells. Other two-edge records ignore +6.
+constPair: push a 1; mov a x; call cell; sx a x; sy y x; lz t y; sz t x; pop a; ret
 dataInt: call intConst; set w 7; jmp wrap
 dataBytes: call bytesConst; set w 8
 wrap: mov y x; call cell; sx y x; ret
 intConst: shl i 3; mov p ints; add p i; set j 8; set w 0; jmp copyAtom
+stringConst: mov w l; jmp poolAtom
 bigConst: set w 0; jmp poolAtom
 bytesConst: set w 1
 poolAtom: mov p pool; add p i

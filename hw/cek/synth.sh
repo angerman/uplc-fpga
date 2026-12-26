@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-if [[ ${1-} != --inside ]]; then
+if [[ ${1-} != --inside && ${UPLC_FPGA_ROOT-} != "$PWD" ]]; then
     exec timeout -k 10 1800 nix develop -c bash hw/cek/synth.sh --inside
 fi
 dir=hw/cek

@@ -7,6 +7,9 @@ ops = ('mov add sub cmp adc sbc and or xor shl shr addi cmpi '
        'ld lx ly lz st sx sy sz lb sb push pop ret input out '
        'dispatch peek poke lit').split()
 branches = 'jmp call eq ne lo hs'.split()
+# Scratch bank addresses are single-word reads of the engine's constant
+# ports. Keep lit syntax so block boundaries stay visible in the source.
+scratch_ports = {5632: 16, 5696: 17, 5698: 18, 5762: 19, 5764: 20, 5828: 21}
 labels = {}
 code = []
 for src in ('cek', 'arena', 'builtins', 'integer', 'data'):
@@ -20,6 +23,8 @@ for src in ('cek', 'arena', 'builtins', 'integer', 'data'):
                 assert name not in labels, name
                 labels[name] = len(code)
             if tokens:
+                if tokens[0] == 'lit' and tokens[2].isdigit() and int(tokens[2]) in scratch_ports:
+                    tokens = ['input', tokens[1], str(scratch_ports[int(tokens[2])])]
                 code.append(tokens)
                 if tokens[0] == 'lit':
                     code.append(['word', tokens[2]])
