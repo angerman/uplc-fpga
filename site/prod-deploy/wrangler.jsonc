@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fpga-uplc-dev",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../prod"
+  },
+  "routes": [
+    {
+      "pattern": "fpga.uplc.dev",
+      "custom_domain": true
+    }
+  ]
+}
