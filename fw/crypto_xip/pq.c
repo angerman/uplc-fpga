@@ -491,6 +491,9 @@ int pq_verify(unsigned id, byte *mailbox, unsigned len)
     else if (id == 225) ok = fn_verify(mailbox, len);
     else if (id >= 226 && id <= 228) ok = ml_verify(mailbox, len, ml_sets + (id-226));
     else return -1;
-    if (ok == 1 && stream_byte() != 256) return -1;
+    if (ok == 1 && stream_byte() != 256) ok = -1;
+    // Always drain any unread stream bytes (e.g. after early reject) so the
+    // host CMD_STREAM exchange finishes cleanly before RSP_RESULT.
+    while (stream_byte() <= 255) ;
     return ok;
 }

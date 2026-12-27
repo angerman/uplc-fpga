@@ -9,7 +9,10 @@
 
 int main(int argc, char **argv) {
     // The checked-in CEK ROM and XIP flash image are addressed relative to the repository root.
-    std::filesystem::current_path(std::filesystem::path(__FILE__).parent_path() / "../../..");
+    if (auto root = std::filesystem::path(__FILE__).parent_path() / "../../..";
+        std::filesystem::exists(root / "hw/xip/build/crypto_xip.bin")) {
+        std::filesystem::current_path(root);
+    }
     Verilated::commandArgs(argc, argv);
     Vsim_bx dut;
     auto tick = [&] {

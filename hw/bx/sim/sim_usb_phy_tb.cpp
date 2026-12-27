@@ -79,26 +79,40 @@ static Bytes packet(int id, Bytes body = {}) {
 struct End {
   unsigned se0 = 8, stretch = 0;
   bool wrong_j = false, extra_zero = false;
+  bool se0_crossover = false, se1_crossover = false;
 };
 static void send(Bytes bytes, bool stuff = true, bool skew = false,
                  End end = {}) {
   bytes.insert(bytes.begin(), 0x80);
   bool j = true;
   int ones = 0, bit = 0;
+  auto emit_bit = [&](bool next_j, bool transition, unsigned cycles) {
+    if (transition && ((next_j && end.se0_crossover) ||
+                       (!next_j && end.se1_crossover))) {
+      bool p = next_j ? false : true;
+      bool n = next_j ? false : true;
+      line(p, n, 1);
+      line(next_j, !next_j, cycles > 1 ? cycles - 1 : 1);
+    } else {
+      line(next_j, !next_j, cycles);
+    }
+  };
   for (auto b : bytes)
     for (int i = 0; i < 8; i++) {
+      bool transition = false;
       if ((b >> i) & 1)
         ++ones;
       else {
         ones = 0;
         j = !j;
+        transition = true;
       }
       // Optional isolated one-sample phase changes in a long packet.
-      line(j, !j, skew && (++bit % 101) == 0 ? 5 : 4);
+      emit_bit(j, transition, skew && (++bit % 101) == 0 ? 5 : 4);
       if (ones == 6 && stuff) {
         ones = 0;
         j = !j;
-        line(j, !j);
+        emit_bit(j, true, 4);
       }
     }
   line(j, !j, end.stretch);
@@ -179,12 +193,14 @@ static void out(int ep, int id, Bytes payload, int reply = ACK) {
   send(packet(id, payload));
   expect(packet(reply));
 }
-static void setup(int type, int req, unsigned value, unsigned len) {
+static void setup(int type, int req, unsigned value, unsigned len,
+                  unsigned index = 0) {
   token(SETUP, 0);
   idle();
   send(packet(DATA0,
               {uint8_t(type), uint8_t(req), uint8_t(value), uint8_t(value >> 8),
-               0, 0, uint8_t(len), uint8_t(len >> 8)}));
+               uint8_t(index), uint8_t(index >> 8), uint8_t(len),
+               uint8_t(len >> 8)}));
   expect(packet(ACK));
 }
 static void status_in() {
@@ -380,6 +396,48 @@ int main(int argc, char **argv) {
   idle(48);
   transfer({8, 0}, 0x55, DATA0);
   pass("reject malformed SE0/J, partial data, bad CRC and missing stuffing");
+
+  // Regression: 1-clock SE0 (K->J) and 1-clock SE1 (J->K) transition crossovers
+  // simulating differential rise/fall skew on real iCE40 pins.
+  {
+    End glitch{8, 0, false, false, true, true};
+    size_t before = received.size();
+    token(OUT, 2, false, glitch);
+    idle();
+    send(packet(DATA1, block), true, true, glitch);
+    expect(packet(ACK));
+    idle(256);
+    require(received.size() == before + block.size() &&
+                std::equal(block.begin(), block.end(),
+                           received.begin() + before),
+            "64B OUT with 1-clock SE0/SE1 crossover glitches");
+    pass("64B bulk OUT with 1-clock SE0 and SE1 crossover glitches");
+  }
+
+  // Regression: CLEAR_FEATURE(ENDPOINT_HALT) on EP 0x02 and EP 0x82 resets
+  // data toggles to DATA0 without STALLing EP0 (required by macOS ACM / libusb).
+  {
+    setup(0x02, 1, 0, 0, 0x02);
+    status_in();
+    size_t before = received.size();
+    out(2, DATA0, {0xaa, 0x55});
+    idle(64);
+    require(received.size() == before + 2 && received[before] == 0xaa &&
+                received[before + 1] == 0x55,
+            "CLEAR_FEATURE(EP 0x02) toggle reset");
+
+    enqueue({0xde, 0xad});
+    token(IN, 2);
+    expect(packet(DATA1, {0xde, 0xad}));
+    // Simulate missed ACK, then host calls CLEAR_FEATURE(ENDPOINT_HALT) on EP 0x82.
+    setup(0x02, 1, 0, 0, 0x82);
+    status_in();
+    token(IN, 2);
+    expect(packet(DATA0, {0xde, 0xad}));
+    ack();
+    pass("CLEAR_FEATURE(ENDPOINT_HALT) resets EP 0x02 and EP 0x82 toggles");
+  }
+
   reset_bus();
   read_ctrl(0x80, 8, 0, 1, {0});
   pass("bus reset restores address and configuration");

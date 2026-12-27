@@ -72,12 +72,12 @@ module bx_shell #(
     assign dp = USB_P;
     assign dn = USB_N;
 `else
-    SB_IO #(.PIN_TYPE(6'b101001)) pad_p (
-        .PACKAGE_PIN(USB_P), .OUTPUT_ENABLE(oe),
+    SB_IO #(.PIN_TYPE(6'b101000)) pad_p (
+        .PACKAGE_PIN(USB_P), .INPUT_CLK(clk_usb), .OUTPUT_ENABLE(oe),
         .D_OUT_0(drive_p), .D_IN_0(dp)
     );
-    SB_IO #(.PIN_TYPE(6'b101001)) pad_n (
-        .PACKAGE_PIN(USB_N), .OUTPUT_ENABLE(oe),
+    SB_IO #(.PIN_TYPE(6'b101000)) pad_n (
+        .PACKAGE_PIN(USB_N), .INPUT_CLK(clk_usb), .OUTPUT_ENABLE(oe),
         .D_OUT_0(drive_n), .D_IN_0(dn)
     );
 `endif

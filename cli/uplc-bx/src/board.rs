@@ -222,13 +222,103 @@ fn quoted(s: &str) -> String {
     }
 }
 
-pub fn flash(path: &Path, port: Option<&str>, yes: bool) -> Result<()> {
-    validate(path)?;
-    if !env::split_paths(&env::var_os("PATH").unwrap_or_default()).any(|dir| {
-        dir.join("tinyprog")
+fn find_flash_helper() -> Option<std::path::PathBuf> {
+    if let Ok(root) = env::var("UPLC_FPGA_ROOT") {
+        let p = Path::new(&root).join("scripts/flash_bx.py");
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let p = root.join("scripts/flash_bx.py");
+    if p.is_file() {
+        return p.canonicalize().ok().or(Some(p));
+    }
+    None
+}
+
+fn has_exe(name: &str) -> bool {
+    env::split_paths(&env::var_os("PATH").unwrap_or_default()).any(|dir| {
+        dir.join(name)
             .metadata()
             .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    }) {
+    })
+}
+
+pub fn flash(
+    path: &Path,
+    port: Option<&str>,
+    userdata: Option<&Path>,
+    addr: Option<&str>,
+    no_boot: bool,
+    yes: bool,
+) -> Result<()> {
+    validate(path)?;
+    if let Some(u) = userdata {
+        let meta = fs::metadata(u)?;
+        if !meta.is_file() || meta.len() == 0 {
+            return Err(format!("invalid userdata image: {}", u.display()).into());
+        }
+    }
+    if let Some(a) = addr {
+        let parsed = if let Some(hex) = a.strip_prefix("0x").or_else(|| a.strip_prefix("0X")) {
+            u32::from_str_radix(hex, 16)
+        } else {
+            a.parse::<u32>()
+        };
+        if parsed.is_err() {
+            return Err(format!("invalid flash address: {a}").into());
+        }
+    }
+    if addr.is_some() && userdata.is_none() {
+        return Err("--addr requires --userdata".into());
+    }
+
+    // On macOS, AppleUSBACMControl hangs on /dev/cu.usbmodem* for 1209:2100
+    // and upstream tinyprog skips libusb when is_kernel_driver_active(1) is true.
+    // Prefer scripts/flash_bx.py (direct libusb interface 1) on macOS or whenever
+    // --userdata/--no-boot is requested.
+    let use_helper = cfg!(target_os = "macos") || userdata.is_some() || no_boot;
+    if use_helper {
+        if let Some(helper) = find_flash_helper() {
+            let python = if has_exe("python3") {
+                "python3"
+            } else {
+                return Err("python3 not found in PATH".into());
+            };
+            let helper_s = helper.to_str().ok_or("invalid flash_bx.py path")?;
+            let mut args = vec![
+                helper_s.to_string(),
+                "-p".into(),
+                path.to_str().ok_or("invalid bitstream path")?.into(),
+            ];
+            if let Some(u) = userdata {
+                args.push("-u".into());
+                args.push(u.to_str().ok_or("invalid userdata path")?.into());
+                if let Some(a) = addr {
+                    args.push("-a".into());
+                    args.push(a.into());
+                }
+            }
+            if let Some(port) = port {
+                args.push("-c".into());
+                args.push(port.into());
+            }
+            if no_boot {
+                args.push("--no-boot".into());
+            }
+            println!(
+                "{python} {}",
+                args.iter().map(|s| quoted(s)).collect::<Vec<_>>().join(" ")
+            );
+            if yes && !tool(python, 300).args(&args).status()?.success() {
+                return Err("flash_bx.py failed".into());
+            }
+            return Ok(());
+        }
+    }
+
+    if !has_exe("tinyprog") {
         return Err("tinyprog not found in PATH".into());
     }
     let mut args = vec!["-p", path.to_str().ok_or("invalid bitstream path")?];

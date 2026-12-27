@@ -13,18 +13,22 @@ module usb_serial_ctrl_ep (
     output wire in_stall, out_stall,
     output reg [6:0] address,
     output reg configured,
-    output wire configure
+    output wire configure,
+    output reg clear_out_halt,
+    output reg clear_in_halt
 );
     localparam STALL=0, READ=1, LINE_OUT=2, STATUS=3, ADDRESS=4, CONFIG=5,
-               LINE_STATUS=6;
+               LINE_STATUS=6, CLEAR_HALT=7;
     localparam DESC=0, ZERO=1, LINE=2, CURRENT=3;
     reg [2:0] stage;
     reg [1:0] source;
     reg [6:0] offset, left, value;
+    reg ep_is_02, ep_is_82;
     reg [55:0] coding;
     reg [7:0] descriptor;
     wire [15:0] wanted = request[63:48];
     wire [15:0] wvalue = request[31:16];
+    wire [15:0] windex = request[47:32];
     wire [6:0] index = offset + {1'b0,addr};
     assign length = left[6] ? 7'd64 : left;
     assign in_stall = stage == STALL || stage == LINE_OUT;
@@ -43,15 +47,21 @@ module usb_serial_ctrl_ep (
         end
     endtask
     always @(posedge clk) begin
+        clear_out_halt <= 0;
+        clear_in_halt <= 0;
         if (rst) begin
             stage <= STALL;
             configured <= 0;
             address <= 0;
+            ep_is_02 <= 0;
+            ep_is_82 <= 0;
             coding <= 56'h0800000001c200; // 115200, 8N1
         end else if (setup) begin
             toggle <= 1;
             left <= 0;
             value <= wvalue[6:0];
+            ep_is_02 <= windex == 16'h0002;
+            ep_is_82 <= windex == 16'h0082;
             stage <= STALL;
             // {bRequest,bmRequestType}
             case (request[15:0])
@@ -61,6 +71,10 @@ module usb_serial_ctrl_ep (
                     default: stage <= STALL;
                 endcase
                 16'h0080,16'h0081,16'h0082: read_bytes(ZERO,0,2);
+                16'h0102: if (wvalue == 0 && wanted == 0 &&
+                              (windex == 16'h0000 || windex == 16'h0081 ||
+                               windex == 16'h0002 || windex == 16'h0082))
+                              stage <= CLEAR_HALT;
                 16'h0500: if (wvalue < 128 && wanted == 0) stage <= ADDRESS;
                 16'h0900: if (wvalue < 2 && wanted == 0) stage <= CONFIG;
                 16'h0880: read_bytes(CURRENT,0,1);
@@ -82,6 +96,10 @@ module usb_serial_ctrl_ep (
             end else begin
                 if (stage == ADDRESS) address <= value;
                 if (stage == CONFIG) configured <= value[0];
+                if (stage == CLEAR_HALT) begin
+                    clear_out_halt <= ep_is_02;
+                    clear_in_halt <= ep_is_82;
+                end
                 stage <= STALL;
             end
         end

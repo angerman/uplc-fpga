@@ -1,0 +1,356 @@
+{
+  "port": "/dev/cu.usbmodem12201",
+  "flash_s": 6.76,
+  "board_info": {
+    "design_id": "XIP-BX",
+    "build_tag": "PQ-XIP",
+    "proto_ver": 1,
+    "clk_mhz": 16,
+    "bram_kb": 8,
+    "lut_est": 0,
+    "max_prog_bytes": 0,
+    "caps": 1818
+  },
+  "usb_stress": {
+    "ping_64b_passed": 500,
+    "ping_64b_total": 500,
+    "ping_64b_ms": 216.0,
+    "bulk_519b_passed": 200,
+    "bulk_519b_total": 200,
+    "bulk_519b_ms": 321.7
+  },
+  "hashes": [
+    {
+      "name": "sha2_256 (\"abc\")",
+      "id": 18,
+      "cycles": 6872,
+      "silicon_ms": 0.429,
+      "host_ms": 0.62,
+      "passed": true
+    },
+    {
+      "name": "sha3_256 (\"abc\")",
+      "id": 19,
+      "cycles": 51236,
+      "silicon_ms": 3.202,
+      "host_ms": 3.41,
+      "passed": true
+    },
+    {
+      "name": "keccak_256 (\"abc\")",
+      "id": 71,
+      "cycles": 47983,
+      "silicon_ms": 2.999,
+      "host_ms": 3.19,
+      "passed": true
+    },
+    {
+      "name": "ripemd_160 (\"abc\")",
+      "id": 86,
+      "cycles": 161656,
+      "silicon_ms": 10.104,
+      "host_ms": 10.31,
+      "passed": true
+    }
+  ],
+  "pq": [
+    {
+      "name": "SLH-DSA-SHA2-128s (valid accept)",
+      "id": 224,
+      "stream_bytes": 7888,
+      "expected": true,
+      "got": true,
+      "cycles": 9058908,
+      "silicon_ms": 566.18,
+      "host_ms": 566.4,
+      "passed": true
+    },
+    {
+      "name": "SLH-DSA-SHA2-128s (tampered reject)",
+      "id": 224,
+      "stream_bytes": 7888,
+      "expected": false,
+      "got": false,
+      "cycles": 9479559,
+      "silicon_ms": 592.47,
+      "host_ms": 592.7,
+      "passed": true
+    },
+    {
+      "name": "FN-DSA-512 (valid accept)",
+      "id": 225,
+      "stream_bytes": 1563,
+      "expected": true,
+      "got": true,
+      "cycles": 11422898,
+      "silicon_ms": 713.93,
+      "host_ms": 714.2,
+      "passed": true
+    },
+    {
+      "name": "FN-DSA-512 (tampered reject)",
+      "id": 225,
+      "stream_bytes": 1563,
+      "expected": false,
+      "got": false,
+      "cycles": 7656873,
+      "silicon_ms": 478.55,
+      "host_ms": 478.7,
+      "passed": true
+    },
+    {
+      "name": "ML-DSA-44 (valid accept)",
+      "id": 226,
+      "stream_bytes": 10644,
+      "expected": true,
+      "got": true,
+      "cycles": 55287856,
+      "silicon_ms": 3455.49,
+      "host_ms": 3455.9,
+      "passed": true
+    },
+    {
+      "name": "ML-DSA-44 (tampered reject)",
+      "id": 226,
+      "stream_bytes": 10644,
+      "expected": false,
+      "got": false,
+      "cycles": 54943686,
+      "silicon_ms": 3433.98,
+      "host_ms": 3434.2,
+      "passed": true
+    },
+    {
+      "name": "ML-DSA-65 (valid accept)",
+      "id": 227,
+      "stream_bytes": 21261,
+      "expected": true,
+      "got": true,
+      "cycles": 98101154,
+      "silicon_ms": 6131.32,
+      "host_ms": 6131.5,
+      "passed": true
+    },
+    {
+      "name": "ML-DSA-65 (tampered reject)",
+      "id": 227,
+      "stream_bytes": 21261,
+      "expected": false,
+      "got": false,
+      "cycles": 98221663,
+      "silicon_ms": 6138.85,
+      "host_ms": 6139.1,
+      "passed": true
+    },
+    {
+      "name": "ML-DSA-87 (valid accept)",
+      "id": 228,
+      "stream_bytes": 38579,
+      "expected": true,
+      "got": true,
+      "cycles": 173226854,
+      "silicon_ms": 10826.68,
+      "host_ms": 10826.9,
+      "passed": true
+    },
+    {
+      "name": "ML-DSA-87 (tampered reject)",
+      "id": 228,
+      "stream_bytes": 38579,
+      "expected": false,
+      "got": false,
+      "cycles": 173218285,
+      "silicon_ms": 10826.14,
+      "host_ms": 10826.4,
+      "passed": true
+    },
+    {
+      "name": "FN-DSA-512 (early-reject byte 0 drain)",
+      "id": 225,
+      "stream_bytes": 1563,
+      "expected": false,
+      "got": false,
+      "cycles": 74378,
+      "silicon_ms": 4.65,
+      "host_ms": 4.9,
+      "passed": true
+    },
+    {
+      "name": "ML-DSA-44 (early-reject z[0] drain)",
+      "id": 226,
+      "stream_bytes": 10644,
+      "expected": false,
+      "got": false,
+      "cycles": 1177031,
+      "silicon_ms": 73.56,
+      "host_ms": 73.8,
+      "passed": true
+    }
+  ],
+  "classical": [
+    {
+      "name": "verifyEd25519Signature (RFC 8032, valid)",
+      "id": 21,
+      "status": "OK",
+      "value": true,
+      "cycles": 920913454,
+      "silicon_ms": 57557.09,
+      "host_ms": 57558.2,
+      "passed": true
+    },
+    {
+      "name": "verifyEd25519Signature (tampered)",
+      "id": 21,
+      "status": "OK",
+      "value": false,
+      "cycles": 920867718,
+      "silicon_ms": 57554.23,
+      "host_ms": 57554.8,
+      "passed": true
+    },
+    {
+      "name": "verifyEcdsaSecp256k1Signature (valid)",
+      "id": 52,
+      "status": "OK",
+      "value": true,
+      "cycles": 249534749,
+      "silicon_ms": 15595.92,
+      "host_ms": 15601.5,
+      "passed": true
+    },
+    {
+      "name": "verifyEcdsaSecp256k1Signature (tampered)",
+      "id": 52,
+      "status": "OK",
+      "value": false,
+      "cycles": 238606499,
+      "silicon_ms": 14912.91,
+      "host_ms": 14913.4,
+      "passed": true
+    },
+    {
+      "name": "verifyEcdsaSecp256k1Signature (CIP-49 zero sig -> False)",
+      "id": 52,
+      "status": "OK",
+      "value": false,
+      "cycles": 21934552,
+      "silicon_ms": 1370.91,
+      "host_ms": 1371.7,
+      "passed": true
+    },
+    {
+      "name": "verifyEcdsaSecp256k1Signature (r >= n -> ERR_EVAL)",
+      "id": 52,
+      "status": "ERR_EVAL",
+      "value": null,
+      "cycles": 21933335,
+      "silicon_ms": 1370.83,
+      "host_ms": 1371.4,
+      "passed": true
+    },
+    {
+      "name": "verifySchnorrSecp256k1Signature (BIP-340, valid)",
+      "id": 53,
+      "status": "OK",
+      "value": true,
+      "cycles": 249138355,
+      "silicon_ms": 15571.15,
+      "host_ms": 15571.7,
+      "passed": true
+    },
+    {
+      "name": "verifySchnorrSecp256k1Signature (tampered)",
+      "id": 53,
+      "status": "OK",
+      "value": false,
+      "cycles": 249641497,
+      "silicon_ms": 15602.59,
+      "host_ms": 15603.2,
+      "passed": true
+    }
+  ],
+  "bls": [
+    {
+      "name": "bls12_381_G1_add",
+      "id": 54,
+      "status": "OK",
+      "cycles": 590041394,
+      "silicon_ms": 36877.59,
+      "host_ms": 36878.1,
+      "passed": true
+    },
+    {
+      "name": "bls12_381_G1_neg",
+      "id": 55,
+      "status": "OK",
+      "cycles": 290584765,
+      "silicon_ms": 18161.55,
+      "host_ms": 18161.9,
+      "passed": true
+    },
+    {
+      "name": "bls12_381_G1_scalarMul",
+      "id": 56,
+      "status": "OK",
+      "cycles": 832526304,
+      "silicon_ms": 52032.89,
+      "host_ms": 52033.5,
+      "passed": true
+    },
+    {
+      "name": "bls12_381_G1_equal (True)",
+      "id": 57,
+      "status": "OK",
+      "cycles": 580766051,
+      "silicon_ms": 36297.88,
+      "host_ms": 36298.4,
+      "passed": true
+    },
+    {
+      "name": "bls12_381_G1_equal (False)",
+      "id": 57,
+      "status": "OK",
+      "cycles": 580766051,
+      "silicon_ms": 36297.88,
+      "host_ms": 36298.5,
+      "passed": true
+    },
+    {
+      "name": "bls12_381_G1_compress",
+      "id": 58,
+      "status": "OK",
+      "cycles": 290574257,
+      "silicon_ms": 18160.89,
+      "host_ms": 18161.3,
+      "passed": true
+    },
+    {
+      "name": "bls12_381_G1_uncompress",
+      "id": 59,
+      "status": "OK",
+      "cycles": 290574258,
+      "silicon_ms": 18160.89,
+      "host_ms": 18161.3,
+      "passed": true
+    },
+    {
+      "name": "bls12_381_G1_uncompress (invalid -> ERR_EVAL)",
+      "id": 59,
+      "status": "ERR_EVAL",
+      "cycles": 21570,
+      "silicon_ms": 1.35,
+      "host_ms": 1.6,
+      "passed": true
+    },
+    {
+      "name": "bls12_381_G1_hashToGroup",
+      "id": 60,
+      "status": "OK",
+      "cycles": 333332856,
+      "silicon_ms": 20833.3,
+      "host_ms": 20833.6,
+      "passed": true
+    }
+  ],
+  "elapsed_s": 471.39
+}

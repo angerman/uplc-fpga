@@ -56,7 +56,7 @@ module usb_fs_pe (
     reg [2:0] transaction;
     wire setup = transaction == SET && payload && pid == DATA0 && count == 8;
     wire ctrl_out = transaction == CTRL_OUT && payload && pid == DATA1;
-    wire ctrl_stall, out_stall, ctrl_toggle, configure;
+    wire ctrl_stall, out_stall, ctrl_toggle, configure, clear_out_halt, clear_in_halt;
     wire [6:0] ctrl_len, bulk_len;
     wire [7:0] ctrl_data, bulk_data;
     usb_serial_ctrl_ep ctrl (
@@ -65,7 +65,8 @@ module usb_fs_pe (
         .ack(host_ack && transaction == CTRL_IN),
         .addr(addr), .data(ctrl_data), .length(ctrl_len), .toggle(ctrl_toggle),
         .in_stall(ctrl_stall), .out_stall(out_stall), .address(address),
-        .configured(usb_configured), .configure(configure)
+        .configured(usb_configured), .configure(configure),
+        .clear_out_halt(clear_out_halt), .clear_in_halt(clear_in_halt)
     );
 
     wire room, out_toggle, in_toggle, available;
@@ -80,7 +81,8 @@ module usb_fs_pe (
         .wr(write), .wr_addr(received[5:0]), .wr_data(byte_in),
         .commit(bulk_out && accepting && !duplicate), .count(count),
         .room(room), .out_toggle(out_toggle),
-        .poll(bulk_poll), .ack(host_ack && transaction == BULK_IN),
+        .poll(bulk_poll), .ack(host_ack && transaction == BULK_IN), .done_rx(done),
+        .clear_out_halt(clear_out_halt), .clear_in_halt(clear_in_halt),
         .in_toggle(in_toggle), .available(available), .length(bulk_len),
         .addr(addr), .data(bulk_data),
         .rx_valid(rx_valid), .rx_data(rx_data), .rx_ready(rx_ready),

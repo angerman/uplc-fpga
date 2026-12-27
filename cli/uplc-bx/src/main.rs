@@ -14,7 +14,7 @@ const HELP: &str = "Usage:
   uplc-bx reset [--port DEV | --sim BIN]
   uplc-bx run FILE [--args SPEC...] [--stream FILE] [--port DEV | --sim BIN] [--json]
   uplc-bx compile FILE --out DIR [--name NAME] [--clock-mhz 16|48] [--enable-xip] [--synth]
-  uplc-bx flash BITSTREAM [--port DEV] [--dry-run | --yes]
+  uplc-bx flash BITSTREAM [--userdata FILE [--addr 0x50000]] [--no-boot] [--port DEV] [--dry-run | --yes]
 
 FILE is raw .flat or UTF-8 .uplc. Fixed RTL runs the program already on the board.
 SPEC is int:-42, bs:cafe, bool:true, bool:false or unit. Flash defaults to dry-run.
@@ -34,6 +34,9 @@ struct Options {
     synth: bool,
     dry_run: bool,
     yes: bool,
+    userdata: Option<String>,
+    addr: Option<String>,
+    no_boot: bool,
 }
 
 fn parse(command: &str, input: impl Iterator<Item = String>) -> Result<(Options, Option<String>)> {
@@ -64,6 +67,9 @@ fn parse(command: &str, input: impl Iterator<Item = String>) -> Result<(Options,
             ("compile", "--synth") => o.synth = true,
             ("flash", "--yes") => o.yes = true,
             ("flash", "--dry-run") => o.dry_run = true,
+            ("flash", "--userdata") => o.userdata = Some(value()?),
+            ("flash", "--addr") => o.addr = Some(value()?),
+            ("flash", "--no-boot") => o.no_boot = true,
             ("ping" | "run" | "compile" | "flash", _)
                 if !s.starts_with('-') && positional.is_none() =>
             {
@@ -143,7 +149,14 @@ fn run() -> Result<ExitCode> {
     let connect = || Transport::open(o.port.as_deref(), o.sim.as_deref());
     match cmd.as_str() {
         "compile" => board::compile(file()?, &o)?,
-        "flash" => board::flash(file()?, o.port.as_deref(), o.yes)?,
+        "flash" => board::flash(
+            file()?,
+            o.port.as_deref(),
+            o.userdata.as_deref().map(Path::new),
+            o.addr.as_deref(),
+            o.no_boot,
+            o.yes,
+        )?,
         "info" => print_info(
             &proto::info(&connect()?.request(proto::INFO, &[])?)?,
             o.json,

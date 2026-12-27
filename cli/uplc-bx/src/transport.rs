@@ -120,14 +120,14 @@ impl Transport {
 
     pub fn request(&mut self, cmd: u8, payload: &[u8]) -> Result<Vec<u8>> {
         let deadline =
-            Instant::now() + Duration::from_secs(if cmd == proto::EXEC { 60 } else { 5 });
+            Instant::now() + Duration::from_secs(if cmd == proto::EXEC { 300 } else { 5 });
         self.send(cmd, payload, deadline)?;
         self.receive(cmd, payload, deadline)
     }
 
     pub fn exec_streamed(&mut self, args: &[u8], bytes: &[u8]) -> Result<Vec<u8>> {
         let chunks = proto::stream_chunks(args, bytes)?;
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(300);
         self.send(proto::EXEC, args, deadline)?;
         for payload in chunks {
             self.send(proto::STREAM, &payload, deadline)?;

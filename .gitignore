@@ -8,6 +8,7 @@ obj_dir/
 *.json
 !tests/golden/manifest.json
 !bench/results.json
+!bench/hardware_results.json
 *.bin
 *.rpt
 *.tim

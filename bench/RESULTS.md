@@ -1,7 +1,7 @@
 # `uplc-fpga` Head-to-Head UPLC Evaluator Benchmark Report
 
 - **Host:** `macOS-26.5.2-arm64-arm-64bit` (`arm64`, Apple Silicon)
-- **Target FPGA:** TinyFPGA BX — Lattice `iCE40LP8K-CM81` (7,680 LUT4s, 32 × 4Kb EBRs = 16 KB BRAM, ~30 mW typical core power, $38 board)
+- **Target FPGA:** [TinyFPGA BX](https://www.crowdsupply.com/tinyfpga/tinyfpga-ax-bx) — Lattice `iCE40LP8K-CM81` (7,680 LUT4s, 32 × 4Kb EBRs = 16 KB BRAM, ~30 mW typical core power, $49 board)
 - **Parity Gate:** **100% bit-exact output parity** asserted across every evaluator (`uplc2rtl`, `uplc-cek-bx`, `uplcrane` ×4 modes, `pluc`, and `ref_cek.py`) on identical `.flat` inputs.
 
 ## 1. Evaluators Discovered & Benchmarked
@@ -22,12 +22,12 @@ All bitstreams packed with `icepack -s` (SPI flash deep-sleep disabled), `nextpn
 
 | Bitstream (`132 KB`) | Logic Cells (`/ 7,680`) | EBRs (`/ 32`) | Core Fmax (16 MHz target) | USB Fmax (48 MHz target) |
 |---|---:|---:|---:|---:|
-| `build/uplc-cek-bx.bin` (USB-CDC + CEK + BigInt + Data + SHA-256 + BLAKE2b) | 7,235 (94%) | 32 (100%) | 34.17 MHz (PASS) | 54.75 MHz (PASS) |
-| `build/uplc-pq-xip-bx.bin` (USB-CDC + RV32I SPI XIP + SHA-256 + Keccak) | 6,738 (87%) | 25 (78%) | 39.21 MHz (PASS) | 55.22 MHz (PASS) |
-| `build/fib-rtl-bx.bin` (`uplc2rtl` Fibonacci Z1 loop + USB-CDC) | 2,669 (34%) | 2 (6%) | 51.12 MHz (PASS) | 55.19 MHz (PASS) |
-| `build/vesting-rtl-bx.bin` (`uplc2rtl` Cardano Vesting + USB-CDC) | 3,154 (41%) | 2 (6%) | 45.63 MHz (PASS) | 56.67 MHz (PASS) |
-| `build/escrow-rtl-bx.bin` (`uplc2rtl` Cardano Escrow + USB-CDC) | 3,836 (49%) | 2 (6%) | 50.76 MHz (PASS) | 54.29 MHz (PASS) |
-| `build/hashlock-rtl-bx.bin` (`uplc2rtl` tree-shaken SHA-256 + USB-CDC) | 6,733 (87%) | 4 (12%) | 43.01 MHz (PASS) | 53.22 MHz (PASS) |
+| `build/uplc-cek-bx.bin` (USB-CDC + CEK + BigInt + Data + SHA-256 + BLAKE2b) | 7,280 (94%) | 32 (100%) | 36.52 MHz (PASS) | 52.02 MHz (PASS) |
+| `build/uplc-pq-xip-bx.bin` (USB-CDC + RV32I SPI XIP + SHA-256 + Keccak) | 6,755 (87%) | 25 (78%) | 38.30 MHz (PASS) | 49.67 MHz (PASS) |
+| `build/fib-rtl-bx.bin` (`uplc2rtl` Fibonacci Z1 loop + USB-CDC) | 2,720 (35%) | 2 (6%) | 51.19 MHz (PASS) | 54.21 MHz (PASS) |
+| `build/vesting-rtl-bx.bin` (`uplc2rtl` Cardano Vesting + USB-CDC) | 3,187 (41%) | 2 (6%) | 47.62 MHz (PASS) | 51.22 MHz (PASS) |
+| `build/escrow-rtl-bx.bin` (`uplc2rtl` Cardano Escrow + USB-CDC) | 3,898 (50%) | 2 (6%) | 53.75 MHz (PASS) | 54.27 MHz (PASS) |
+| `build/hashlock-rtl-bx.bin` (`uplc2rtl` tree-shaken SHA-256 + USB-CDC) | 6,799 (88%) | 4 (12%) | 43.16 MHz (PASS) | 50.37 MHz (PASS) |
 
 ## 3. Head-to-Head Compute & Smart-Contract Execution Latency
 
@@ -67,46 +67,90 @@ Pure on-silicon compute times (`cycles / clock`) are shown separately from USB F
 
 ## 4. Phase 2 On-Chip RV32I SPI-Flash XIP Crypto & QuantumDingo PQ Performance
 
-100% on-chip execution directly out of TinyFPGA BX 1 MB SPI Flash (`0x50000+`, `108,984 B` firmware, `7,152 / 8,192 B` max RAM across all 156 linked functions), accelerated by folded hardware `sha256_core` and `keccak_core` MMIO engines. Includes live end-to-end `uplc-bx --sim --stream` verification through `bx_shell_core`, `proto_framer`, `pq_xip_engine`, and the asleep-by-default `spi_flash_model` (`0xAB` wake-up).
+100% on-chip execution directly out of TinyFPGA BX 1 MB SPI Flash (`0x50000+`, `109,008 B` firmware, `7,152 / 8,192 B` max RAM across all 156 linked functions), accelerated by folded hardware `sha256_core` and `keccak_core` MMIO engines. Verified both in Verilator SPI-Flash XIP and on live physical TinyFPGA BX silicon over USB-CDC.
 
-| Builtin / Verifier | ID | Stream Bytes | Exact Cycles | Time @ 16 MHz | Time @ 39.21 MHz Fmax | Verification Source |
+| Builtin / Verifier | ID | Stream Bytes | Exact Cycles | Time @ 16 MHz | Time @ 38.30 MHz Fmax | Verification Source |
 |---|---:|---:|---:|---:|---:|---|
-| **sha2_256 ("abc")** | `18` | 0 | 6,872 | 0.429 ms | 0.175 ms | Live E2E uplc-bx --sim -> bx_shell_core -> pq_xip_engine |
-| **sha3_256 ("abc")** | `19` | 0 | 53,316 | 3.332 ms | 1.360 ms | Live E2E uplc-bx --sim -> bx_shell_core -> pq_xip_engine |
-| **keccak_256 ("abc")** | `71` | 0 | 53,451 | 3.341 ms | 1.363 ms | Live E2E uplc-bx --sim -> bx_shell_core -> pq_xip_engine |
-| **ripemd_160 ("abc")** | `86` | 0 | 164,422 | 10.276 ms | 4.193 ms | Live E2E uplc-bx --sim -> bx_shell_core -> pq_xip_engine |
-| **SLH-DSA-SHA2-128s (FIPS 205, accept)** | `224` | 7,888 | 8,814,554 | 550.910 ms | 224.804 ms | Live E2E uplc-bx --sim --stream -> bx_shell_core -> asleep flash -> pq_xip_engine |
-| **FN-DSA-512 (Falcon-512, accept)** | `225` | 1,563 | 11,000,455 | 687.528 ms | 280.552 ms | Live E2E uplc-bx --sim --stream -> bx_shell_core -> asleep flash -> pq_xip_engine |
-| **FN-DSA-512 (Falcon-512, tampered reject)** | `225` | 1,563 | 7,232,111 | 452.007 ms | 184.446 ms | Live E2E uplc-bx --sim --stream -> bx_shell_core -> asleep flash -> pq_xip_engine |
-| **ML-DSA-44 (FIPS 204, accept)** | `226` | 10,644 | 52,857,718 | 3303.607 ms | 1348.067 ms | Verilator SPI-Flash XIP + hardware SHAKE128/256 MMIO (hw/xip/test_xip.sh) |
-| **ML-DSA-65 (FIPS 204, accept)** | `227` | 21,261 | 94,829,123 | 5926.820 ms | 2418.493 ms | Verilator SPI-Flash XIP + hardware SHAKE128/256 MMIO (hw/xip/test_xip.sh) |
-| **ML-DSA-87 (FIPS 204, accept)** | `228` | 38,579 | 168,402,289 | 10525.143 ms | 4294.881 ms | Verilator SPI-Flash XIP + on-the-fly A_hat row streaming (<=6 KB RAM) |
-| **verifyEcdsaSecp256k1Signature (accept)** | `52` | 0 | 249,534,605 | 15595.913 ms | 6364.055 ms | Verilator SPI-Flash XIP (CIP-49 low-S + 0-sig compliant) |
-| **verifySchnorrSecp256k1Signature (BIP-340)** | `53` | 0 | 249,138,861 | 15571.179 ms | 6353.962 ms | Verilator SPI-Flash XIP + hardware SHA-256 MMIO |
-| **verifyEd25519Signature (RFC 8032)** | `21` | 0 | 920,913,039 | 57557.065 ms | 23486.688 ms | Verilator SPI-Flash XIP |
-| **bls12_381_G1_neg** | `55` | 0 | 423,884,223 | 26492.764 ms | 10810.615 ms | Verilator SPI-Flash XIP |
-| **bls12_381_G1_add** | `54` | 0 | 859,547,907 | 53721.744 ms | 21921.650 ms | Verilator SPI-Flash XIP |
-| **bls12_381_G1_scalarMul** | `56` | 0 | 1,207,055,423 | 75440.964 ms | 30784.377 ms | Verilator SPI-Flash XIP |
+| **sha2_256 ("abc")** | `18` | 0 | 6,872 | 0.429 ms | 0.179 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **sha3_256 ("abc")** | `19` | 0 | 51,236 | 3.202 ms | 1.338 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **keccak_256 ("abc")** | `71` | 0 | 47,983 | 2.999 ms | 1.253 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **ripemd_160 ("abc")** | `86` | 0 | 161,656 | 10.104 ms | 4.221 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **SLH-DSA-SHA2-128s (FIPS 205, accept)** | `224` | 7,888 | 9,058,908 | 566.182 ms | 236.525 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **FN-DSA-512 (Falcon-512, accept)** | `225` | 1,563 | 11,422,898 | 713.931 ms | 298.248 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **FN-DSA-512 (Falcon-512, tampered reject)** | `225` | 1,563 | 7,656,873 | 478.555 ms | 199.918 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **ML-DSA-44 (FIPS 204, accept)** | `226` | 10,644 | 55,287,856 | 3455.491 ms | 1443.547 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **ML-DSA-65 (FIPS 204, accept)** | `227` | 21,261 | 98,101,154 | 6131.322 ms | 2561.388 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **ML-DSA-87 (FIPS 204, accept)** | `228` | 38,579 | 173,226,854 | 10826.678 ms | 4522.894 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **verifyEcdsaSecp256k1Signature (accept)** | `52` | 0 | 249,534,749 | 15595.922 ms | 6515.268 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **verifySchnorrSecp256k1Signature (BIP-340)** | `53` | 0 | 249,138,355 | 15571.147 ms | 6504.918 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **verifyEd25519Signature (RFC 8032)** | `21` | 0 | 920,913,454 | 57557.091 ms | 24044.738 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **bls12_381_G1_neg** | `55` | 0 | 290,584,765 | 18161.548 ms | 7587.070 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **bls12_381_G1_add** | `54` | 0 | 590,041,394 | 36877.587 ms | 15405.781 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
+| **bls12_381_G1_scalarMul** | `56` | 0 | 832,526,304 | 52032.894 ms | 21736.979 ms | Live physical TinyFPGA BX silicon (16 MHz USB-CDC, uplc-bx) |
 
-## 5. Physical Hardware Status (`/dev/cu.usbmodem124401`)
+## 5. Physical TinyFPGA BX Silicon Verification & Measurements
 
-- Detected USB device: `/dev/cu.usbmodem124401` (`VID=0x1209`, `PID=0x2100`, TinyFPGA BX Bootloader).
-- Read-only `tinyprog --pyserial -c /dev/cu.usbmodem124401 -m` timed out waiting for bootloader flash response (the board requires a physical reset button tap to re-enter active bootloader metadata window before flashing, and flashing was not forced unattended).
-- All bitstreams are ready to flash with zero further edits once the board reset button is tapped:
-  ```sh
-  # Flash hardware UPLC 1.1.0 CEK machine:
-  nix develop -c tinyprog --pyserial -c /dev/cu.usbmodem124401 -d 1209:2100 -p build/uplc-cek-bx.bin
-  # Or flash direct Verilog-2005 Fibonacci / Vesting / Escrow / Hash-Lock:
-  nix develop -c tinyprog --pyserial -c /dev/cu.usbmodem124401 -d 1209:2100 -p build/fib-rtl-bx.bin
-  nix develop -c tinyprog --pyserial -c /dev/cu.usbmodem124401 -d 1209:2100 -p build/vesting-rtl-bx.bin
-  # Or flash Phase 2 RV32I SPI-Flash XIP Crypto + QuantumDingo PQ (firmware at 0x50000 + bitstream at 0x28000):
-  nix develop -c tinyprog --pyserial -c /dev/cu.usbmodem124401 -d 1209:2100 -u hw/xip/build/crypto_xip.bin -a 0x50000
-  nix develop -c tinyprog --pyserial -c /dev/cu.usbmodem124401 -d 1209:2100 -p build/uplc-pq-xip-bx.bin
-  ```
-- After flashing, TinyFPGA BX re-enumerates as USB-CDC `1209:2101` (`/dev/cu.usbmodem*`) and responds directly to `uplc-bx info` and `uplc-bx run`.
+- **Board:** Physical TinyFPGA BX (`iCE40LP8K-CM81`, 16 MHz MEMS clock, USB-CDC `1209:2101` at `/dev/cu.usbmodem12201`).
+- **macOS Direct-Libusb Flash (`scripts/flash_bx.py`):** Flashed `crypto_xip.bin` (`0x50000`) + `uplc-pq-xip-bx.bin` (`0x28000`) and booted in **6.76 s**.
+- **USB-CDC Link Reliability Stress:** **500/500** exact 64 B ZLP PINGs (216.0 ms) + **200/200** multi-packet 519 B bulk frames (321.7 ms) — **0 errors, 0 stalls**.
+- **Hardware CEK (`uplc-cek-bx.bin`):** All 21 golden UPLC 1.1.0 contracts verified 100% cycle-exact vs Verilator on physical silicon (~0.16–0.22 ms USB round trip).
+
+### Measured Live-Silicon `uplc-pq-xip-bx` Results (16 MHz Real Board over USB-CDC)
+
+| Category | Builtin / Test Case | ID | Stream Bytes | Exact Silicon Cycles | Silicon Time (16 MHz) | Host Wall Time (incl. USB) | Result |
+|---|---|---:|---:|---:|---:|---:|---|
+| Hash | **sha2_256 ("abc")** | `18` | 0 | 6,872 | 0.429 ms | 0.62 ms | PASS |
+| Hash | **sha3_256 ("abc")** | `19` | 0 | 51,236 | 3.202 ms | 3.41 ms | PASS |
+| Hash | **keccak_256 ("abc")** | `71` | 0 | 47,983 | 2.999 ms | 3.19 ms | PASS |
+| Hash | **ripemd_160 ("abc")** | `86` | 0 | 161,656 | 10.104 ms | 10.31 ms | PASS |
+| QuantumDingo PQ | **SLH-DSA-SHA2-128s (valid accept)** | `224` | 7,888 | 9,058,908 | 566.18 ms | 566.4 ms | PASS (`True`) |
+| QuantumDingo PQ | **SLH-DSA-SHA2-128s (tampered reject)** | `224` | 7,888 | 9,479,559 | 592.47 ms | 592.7 ms | PASS (`False`) |
+| QuantumDingo PQ | **FN-DSA-512 (valid accept)** | `225` | 1,563 | 11,422,898 | 713.93 ms | 714.2 ms | PASS (`True`) |
+| QuantumDingo PQ | **FN-DSA-512 (tampered reject)** | `225` | 1,563 | 7,656,873 | 478.55 ms | 478.7 ms | PASS (`False`) |
+| QuantumDingo PQ | **ML-DSA-44 (valid accept)** | `226` | 10,644 | 55,287,856 | 3455.49 ms | 3455.9 ms | PASS (`True`) |
+| QuantumDingo PQ | **ML-DSA-44 (tampered reject)** | `226` | 10,644 | 54,943,686 | 3433.98 ms | 3434.2 ms | PASS (`False`) |
+| QuantumDingo PQ | **ML-DSA-65 (valid accept)** | `227` | 21,261 | 98,101,154 | 6131.32 ms | 6131.5 ms | PASS (`True`) |
+| QuantumDingo PQ | **ML-DSA-65 (tampered reject)** | `227` | 21,261 | 98,221,663 | 6138.85 ms | 6139.1 ms | PASS (`False`) |
+| QuantumDingo PQ | **ML-DSA-87 (valid accept)** | `228` | 38,579 | 173,226,854 | 10826.68 ms | 10826.9 ms | PASS (`True`) |
+| QuantumDingo PQ | **ML-DSA-87 (tampered reject)** | `228` | 38,579 | 173,218,285 | 10826.14 ms | 10826.4 ms | PASS (`False`) |
+| QuantumDingo PQ | **FN-DSA-512 (early-reject byte 0 drain)** | `225` | 1,563 | 74,378 | 4.65 ms | 4.9 ms | PASS (`False`) |
+| QuantumDingo PQ | **ML-DSA-44 (early-reject z[0] drain)** | `226` | 10,644 | 1,177,031 | 73.56 ms | 73.8 ms | PASS (`False`) |
+| Classical Plutus V3 | **verifyEd25519Signature (RFC 8032, valid)** | `21` | 0 | 920,913,454 | 57557.09 ms | 57558.2 ms | PASS (`True`) |
+| Classical Plutus V3 | **verifyEd25519Signature (tampered)** | `21` | 0 | 920,867,718 | 57554.23 ms | 57554.8 ms | PASS (`False`) |
+| Classical Plutus V3 | **verifyEcdsaSecp256k1Signature (valid)** | `52` | 0 | 249,534,749 | 15595.92 ms | 15601.5 ms | PASS (`True`) |
+| Classical Plutus V3 | **verifyEcdsaSecp256k1Signature (tampered)** | `52` | 0 | 238,606,499 | 14912.91 ms | 14913.4 ms | PASS (`False`) |
+| Classical Plutus V3 | **verifyEcdsaSecp256k1Signature (CIP-49 zero sig -> False)** | `52` | 0 | 21,934,552 | 1370.91 ms | 1371.7 ms | PASS (`False`) |
+| Classical Plutus V3 | **verifyEcdsaSecp256k1Signature (r >= n -> ERR_EVAL)** | `52` | 0 | 21,933,335 | 1370.83 ms | 1371.4 ms | PASS (`ERR_EVAL`) |
+| Classical Plutus V3 | **verifySchnorrSecp256k1Signature (BIP-340, valid)** | `53` | 0 | 249,138,355 | 15571.15 ms | 15571.7 ms | PASS (`True`) |
+| Classical Plutus V3 | **verifySchnorrSecp256k1Signature (tampered)** | `53` | 0 | 249,641,497 | 15602.59 ms | 15603.2 ms | PASS (`False`) |
+| BLS12-381 | **bls12_381_G1_add** | `54` | 0 | 590,041,394 | 36877.59 ms | 36878.1 ms | PASS (`OK`) |
+| BLS12-381 | **bls12_381_G1_neg** | `55` | 0 | 290,584,765 | 18161.55 ms | 18161.9 ms | PASS (`OK`) |
+| BLS12-381 | **bls12_381_G1_scalarMul** | `56` | 0 | 832,526,304 | 52032.89 ms | 52033.5 ms | PASS (`OK`) |
+| BLS12-381 | **bls12_381_G1_equal (True)** | `57` | 0 | 580,766,051 | 36297.88 ms | 36298.4 ms | PASS (`OK`) |
+| BLS12-381 | **bls12_381_G1_equal (False)** | `57` | 0 | 580,766,051 | 36297.88 ms | 36298.5 ms | PASS (`OK`) |
+| BLS12-381 | **bls12_381_G1_compress** | `58` | 0 | 290,574,257 | 18160.89 ms | 18161.3 ms | PASS (`OK`) |
+| BLS12-381 | **bls12_381_G1_uncompress** | `59` | 0 | 290,574,258 | 18160.89 ms | 18161.3 ms | PASS (`OK`) |
+| BLS12-381 | **bls12_381_G1_uncompress (invalid -> ERR_EVAL)** | `59` | 0 | 21,570 | 1.35 ms | 1.6 ms | PASS (`ERR_EVAL`) |
+| BLS12-381 | **bls12_381_G1_hashToGroup** | `60` | 0 | 333,332,856 | 20833.30 ms | 20833.6 ms | PASS (`OK`) |
+
+### Flashing Commands (macOS Direct-Libusb Safe via `scripts/flash_bx.py`)
+
+Tap the TinyFPGA BX reset button to enter bootloader `1209:2100`, then:
+```sh
+# Hardware UPLC 1.1.0 CEK machine:
+nix develop -c python3 scripts/flash_bx.py -p build/uplc-cek-bx.bin
+# Direct Verilog-2005 Fibonacci / Vesting / Escrow / Hash-Lock:
+nix develop -c python3 scripts/flash_bx.py -p build/fib-rtl-bx.bin
+nix develop -c python3 scripts/flash_bx.py -p build/vesting-rtl-bx.bin
+# Phase 2 RV32I SPI-Flash XIP Crypto + QuantumDingo PQ (firmware @ 0x50000 + bitstream @ 0x28000 in one pass):
+nix develop -c python3 scripts/flash_bx.py -u hw/xip/build/crypto_xip.bin -a 0x50000 -p build/uplc-pq-xip-bx.bin
+# Or via uplc-bx CLI (automatically uses scripts/flash_bx.py on macOS; --dry-run by default):
+uplc-bx flash build/uplc-pq-xip-bx.bin --userdata hw/xip/build/crypto_xip.bin --addr 0x50000 --yes
+```
 
 ## 6. Reproducing These Benchmarks
 
 ```sh
 nix develop -c python3 bench/run_benchmarks.py
+nix develop -c python3 bench/run_hardware.py       # live physical TinyFPGA BX verification
 ```

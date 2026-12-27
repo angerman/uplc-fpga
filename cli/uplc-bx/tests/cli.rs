@@ -215,7 +215,9 @@ fn compile_fibonacci() {
 fn safe_flash() {
     let dir = scratch("flash");
     let path = dir.join("board.bin");
+    let ud = dir.join("crypto_xip.bin");
     let file = path.to_str().unwrap();
+    let ud_file = ud.to_str().unwrap();
     let mut image = vec![0xff; 135100];
     fs::write(file, &image).unwrap();
     cli(&["flash", file, "--dry-run"], 1);
@@ -223,13 +225,36 @@ fn safe_flash() {
     fs::write(file, &image[..16]).unwrap();
     cli(&["flash", file, "--dry-run"], 1);
     fs::write(file, &image).unwrap();
+    fs::write(ud_file, b"RV32I_XIP_PAYLOAD").unwrap();
     for flag in [vec!["flash", file], vec!["flash", file, "--dry-run"]] {
-        assert_eq!(cli(&flag, 0), format!("tinyprog -p {file}\n"));
+        let out = cli(&flag, 0);
+        if cfg!(target_os = "macos") {
+            assert!(out.contains("scripts/flash_bx.py") && out.contains(&format!("-p {file}")), "{out}");
+        } else {
+            assert_eq!(out, format!("tinyprog -p {file}\n"));
+        }
     }
-    assert_eq!(
-        cli(&["flash", file, "--port", "/dev/ttyACM0", "--dry-run"], 0),
-        format!("tinyprog -p {file} -c /dev/ttyACM0\n")
+    let with_port = cli(&["flash", file, "--port", "/dev/ttyACM0", "--dry-run"], 0);
+    assert!(with_port.contains(&format!("-p {file}")) && with_port.contains("-c /dev/ttyACM0"), "{with_port}");
+    let with_ud = cli(
+        &[
+            "flash",
+            file,
+            "--userdata",
+            ud_file,
+            "--addr",
+            "0x50000",
+            "--dry-run",
+        ],
+        0,
     );
+    assert!(
+        with_ud.contains("scripts/flash_bx.py")
+            && with_ud.contains(&format!("-p {file}"))
+            && with_ud.contains(&format!("-u {ud_file} -a 0x50000")),
+        "{with_ud}"
+    );
+    cli(&["flash", file, "--addr", "0x50000", "--dry-run"], 1);
     cli(&["flash", file, "--dry-run", "--yes"], 1);
     fs::remove_dir_all(dir).unwrap();
 }

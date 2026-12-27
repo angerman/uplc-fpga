@@ -1,4 +1,4 @@
-.PHONY: help golden clean build-uplc2rtl fw-xip synth-cek synth-pq-xip synth-rtl synth-all test-bx test-crypto test-xip-smoke test-cek test-uplc2rtl test-cli test-all
+.PHONY: help golden clean build-uplc2rtl fw-xip synth-cek synth-pq-xip synth-rtl synth-all flash-meta flash-cek flash-pq-xip flash-fib flash-vesting test-bx test-crypto test-xip-smoke test-cek test-uplc2rtl test-cli test-all
 
 SHELL := /usr/bin/env bash
 BUILD := build
@@ -70,6 +70,26 @@ synth-rtl: build-uplc2rtl
 
 ## Synthesize + PnR all TinyFPGA BX bitstreams
 synth-all: synth-cek synth-pq-xip synth-rtl
+
+## Inspect TinyFPGA BX bootloader metadata over direct libusb (read-only)
+flash-meta:
+	python3 scripts/flash_bx.py --meta
+
+## Flash uplc-cek-bx.bin to TinyFPGA BX (press reset button first)
+flash-cek:
+	python3 scripts/flash_bx.py -p $(BUILD)/uplc-cek-bx.bin
+
+## Flash crypto_xip.bin @ 0x50000 + uplc-pq-xip-bx.bin in one pass (press reset button first)
+flash-pq-xip:
+	python3 scripts/flash_bx.py -u hw/xip/build/crypto_xip.bin -a 0x50000 -p $(BUILD)/uplc-pq-xip-bx.bin
+
+## Flash fib-rtl-bx.bin to TinyFPGA BX (press reset button first)
+flash-fib:
+	python3 scripts/flash_bx.py -p $(BUILD)/fib-rtl-bx.bin
+
+## Flash vesting-rtl-bx.bin to TinyFPGA BX (press reset button first)
+flash-vesting:
+	python3 scripts/flash_bx.py -p $(BUILD)/vesting-rtl-bx.bin
 
 ## Run Track 1 USB-CDC & bx_shell Verilator + PnR tests
 test-bx:

@@ -11,7 +11,7 @@ module usb_uart_bridge_ep (
     input wire [6:0] count,
     output wire room,
     output reg out_toggle,
-    input wire poll, ack,
+    input wire poll, ack, done_rx, clear_out_halt, clear_in_halt,
     output reg in_toggle,
     output wire available,
     output reg [6:0] length,
@@ -31,7 +31,7 @@ module usb_uart_bridge_ep (
     reg [5:0] ptr;
     assign room = remaining == 0;
     assign available = length != 0 || zlp;
-    assign tx_ready = !rst && !wr && !poll && !frozen && !length[6];
+    assign tx_ready = !rst && !wr && !done_rx && !frozen && !length[6];
     wire enqueue = tx_ready && tx_valid;
     always @(posedge clk) begin
         if (wr || enqueue)
@@ -67,9 +67,14 @@ module usb_uart_bridge_ep (
                 rx_valid <= 1;
                 rx_data <= q;
             end
+            if (clear_out_halt) out_toggle <= 0;
             if (enqueue) length <= length + 1'b1;
             if (poll && available) frozen <= 1;
-            if (ack) begin
+            if (clear_in_halt) begin
+                frozen <= 0;
+                in_toggle <= 0;
+                zlp <= 0;
+            end else if (ack) begin
                 frozen <= 0;
                 length <= 0;
                 in_toggle <= !in_toggle;
